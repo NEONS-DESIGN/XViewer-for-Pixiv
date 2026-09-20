@@ -39,3 +39,13 @@ tmp/
 temp/
 scratch/
 /パッケージ化
+
+# ローカル管理の設計資料 / ストア素材 (リポジトリには置かない)
+/SPEC.md
+/SITE_SPEC.md
+/UI_DESIGN_KIT.md
+/docs/*.md
+/store/README.md
+/store/screenshots/
+/store/sources/
+/store/edited/
