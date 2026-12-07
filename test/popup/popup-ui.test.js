@@ -937,6 +937,15 @@ test('画面端のクリック領域の幅は、左右と上下のレンジを�
 	assert.equal(findRole(root, 'navZoneSizeVertical-field').hidden, true);
 });
 
+test('サイドバーがオフなら「フォローしたときにおすすめユーザーを表示する」は非活性', () => {
+	const { root } = build({ settings: { showSidebar: false } });
+	assert.equal(findRole(root, 'recommendOnFollow').getAttribute('aria-disabled'), 'true');
+	const sidebar = findRole(root, 'showSidebar');
+	sidebar.checked = true;
+	sidebar.dispatch('change');
+	assert.equal(findRole(root, 'recommendOnFollow').getAttribute('aria-disabled'), null);
+});
+
 test('非活性でも Tab キーは止めない (フォーカスで移れる)', () => {
 	const { root } = build({ settings: { showSidebar: false } });
 	let prevented = false;
@@ -948,7 +957,7 @@ test('非活性でも Tab キーは止めない (フォーカスで移れる)', 
 test('「ビュワーを使う」がオフなら、ビュワーを開かないと使われない項目はすべて非活性。グリッドの 3 つは外す', () => {
 	const { root } = build({ settings: { enabled: false, prefetch: PREFETCH_CUSTOM } });
 	const locked = [
-		'viewerOnUser', 'viewerOnHome', 'viewerOnSearch', 'showSidebar', 'sidebarScroll',
+		'viewerOnUser', 'viewerOnHome', 'viewerOnSearch', 'showSidebar', 'sidebarScroll', 'recommendOnFollow',
 		'imageQuality', 'prefetch', 'prefetchCustom', 'prefetchNeighbor', 'clickZoom', 'closeOnBackdrop', 'navZones',
 		'sidebarWidth', 'sidebarDrawerMax', 'backdropMode', 'navZoneMode', 'zoomZoneMode', 'commentPageSize',
 	];

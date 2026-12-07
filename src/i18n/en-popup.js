@@ -105,6 +105,10 @@ export default {
 					description: 'Scrolls the caption through to the comments as one column. Even with a long caption, you can read straight through to the comments.',
 				},
 			},
+			recommendOnFollow: {
+				label: 'Show recommended users after following',
+				description: 'When you follow someone from the sidebar, pixiv\'s "Recommended users" panel appears at the bottom of the page. It opens behind the viewer, so close the viewer to use it.',
+			},
 			imageQuality: {
 				label: 'Image resolution',
 				description: 'The size of the images the viewer loads.',

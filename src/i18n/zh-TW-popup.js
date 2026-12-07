@@ -105,6 +105,10 @@ export default {
 					description: '從作品說明到評論連成一體捲動。即使作品說明很長，也能直接往下讀到評論。',
 				},
 			},
+			recommendOnFollow: {
+				label: '追蹤後顯示推薦用戶',
+				description: '在側邊欄追蹤後，會在頁面底部顯示與 pixiv 相同的「推薦用戶」欄。該欄顯示在檢視器後面，關閉檢視器即可操作。',
+			},
 			imageQuality: {
 				label: '圖片解析度',
 				description: '檢視器載入的圖片尺寸。',

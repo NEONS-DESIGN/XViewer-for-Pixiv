@@ -135,6 +135,7 @@ export function normalizeSettings(raw) {
 		prefetchNeighbor: asBoolean(source.prefetchNeighbor, d.prefetchNeighbor),
 		showSidebar: asBoolean(source.showSidebar, d.showSidebar),
 		sidebarScroll: oneOf(source.sidebarScroll, Object.values(SIDEBAR_SCROLL), d.sidebarScroll),
+		recommendOnFollow: asBoolean(source.recommendOnFollow, d.recommendOnFollow),
 		sidebarWidth: oneOf(source.sidebarWidth, SIDEBAR_WIDTH_CHOICES, d.sidebarWidth),
 		sidebarDrawerMax: oneOf(source.sidebarDrawerMax, SIDEBAR_DRAWER_MAX_CHOICES, d.sidebarDrawerMax),
 		// backdropMode が無いとき、backdropOpacity の 0 は「テーマに合わせる」と読む。0 より大きい数値だけをカスタムとして読む

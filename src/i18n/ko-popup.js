@@ -105,6 +105,10 @@ export default {
 					description: '작품 설명부터 댓글까지 하나로 이어서 스크롤합니다. 설명이 긴 작품도 그대로 읽어 내려가 댓글까지 도달할 수 있습니다.',
 				},
 			},
+			recommendOnFollow: {
+				label: '팔로우하면 추천 유저 표시',
+				description: '사이드바에서 팔로우하면 pixiv와 같은 \'추천 유저\' 란을 화면 아래에 표시합니다. 뷰어 뒤에 표시되므로 뷰어를 닫으면 조작할 수 있습니다.',
+			},
 			imageQuality: {
 				label: '이미지 해상도',
 				description: '뷰어에서 불러올 이미지의 크기입니다.',

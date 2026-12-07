@@ -171,6 +171,7 @@ test('normalizeSettings は正しい値をそのまま通す', () => {
 		prefetchNeighbor: true,
 		showSidebar: false,
 		sidebarScroll: SIDEBAR_SCROLL.WHOLE,
+		recommendOnFollow: false,
 		sidebarWidth: 512,
 		sidebarDrawerMax: 80,
 		backdropMode: BACKDROP_MODES.CUSTOM,
@@ -227,6 +228,12 @@ test('normalizeSettings はループを真偽値だけ通し、既定は false',
 test('slideshowIntervalSeconds はカスタムのときだけ slideshowIntervalCustom の秒数を返す', () => {
 	assert.equal(slideshowIntervalSeconds({ slideshowInterval: 2, slideshowIntervalCustom: 9 }), 2);
 	assert.equal(slideshowIntervalSeconds({ slideshowInterval: 'custom', slideshowIntervalCustom: 9 }), 9);
+});
+
+test('normalizeSettings は recommendOnFollow を既定 true にし、真偽値だけを通す', () => {
+	assert.equal(normalizeSettings({}).recommendOnFollow, true);
+	assert.equal(normalizeSettings({ recommendOnFollow: false }).recommendOnFollow, false);
+	assert.equal(normalizeSettings({ recommendOnFollow: 'no' }).recommendOnFollow, true);
 });
 
 test('normalizeSettings は prefetchNeighbor を既定 false にし、真偽値だけを通す', () => {

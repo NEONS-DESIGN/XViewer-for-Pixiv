@@ -427,6 +427,14 @@ export function createSections(strings) {
 								}),
 							]),
 						}),
+						// フォローボタンはサイドバーにあるので、サイドバーを出さない間は効かない
+						Object.freeze({
+							kind: 'toggle',
+							key: 'recommendOnFollow',
+							label: f.recommendOnFollow.label,
+							description: f.recommendOnFollow.description,
+							requires: requirement('showSidebar', strings),
+						}),
 					]),
 				}),
 			]),
