@@ -114,6 +114,14 @@ test('通知に失敗しても pushState は元どおり動き、例外を外へ
 	}
 });
 
+test('おすすめの要求を受けても、本体の部品が無ければ何もせず履歴の包みも保つ', () => {
+	assert.doesNotThrow(() => {
+		page.window.dispatchEvent(new CustomEvent(NAV_EVENTS.SHOW_RECOMMEND, { detail: '11' }));
+	});
+	globalThis.history.pushState({}, '', '/users/7');
+	assert.equal(navigateCount, 1);
+});
+
 test('rehook を二重に受けても包みは 1 枚だけ', () => {
 	page.window.dispatchEvent(new CustomEvent(NAV_EVENTS.REHOOK));
 	globalThis.history.pushState({}, '', '/users/2');
