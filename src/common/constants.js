@@ -573,6 +573,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
 	prefetchNeighbor: false,
 	showSidebar: true,
 	sidebarScroll: SIDEBAR_SCROLL.WHOLE,
+	recommendOnFollow: true,
 	sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 	sidebarDrawerMax: DEFAULT_SIDEBAR_DRAWER_MAX,
 	backdropMode: BACKDROP_MODES.THEME,

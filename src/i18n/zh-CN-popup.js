@@ -105,6 +105,10 @@ export default {
 					description: '将作品说明到评论连成一体滚动。即使作品说明很长，也能一路读到评论。',
 				},
 			},
+			recommendOnFollow: {
+				label: '关注后显示推荐用户',
+				description: '在侧边栏关注后，会在页面底部显示与 pixiv 相同的“推荐用户”栏。该栏显示在查看器后面，关闭查看器即可操作。',
+			},
 			imageQuality: {
 				label: '图片分辨率',
 				description: '查看器中加载的图片尺寸。',
