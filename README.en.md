@@ -69,7 +69,7 @@ The caption, tags, post date, counters and comments sit beside the image in a si
 | **Artwork details** | Caption, tags, post date, like / bookmark / view counts, and the author's avatar and follow button |
 | **Reading comments** | Stamps and emoji are rendered as images. Replies expand in place and more comments load on demand. If a request fails, "retry" picks up where it stopped |
 | **Writing comments** | Comments and replies can be posted from inside the modal. Emoji and stamps come from a panel. Your own comments can be deleted behind a confirmation |
-| **Actions** | Like, bookmark (Shift + click to keep it private), follow and share. (X / Facebook / Pawoo / copy link) A like you already gave in another tab is never counted twice, and if your session has expired you are told so. None of the three are shown on your own works (the same as pixiv itself) |
+| **Actions** | Like, bookmark (Shift + click to keep it private), follow and share. (X / Facebook / Pawoo / copy link) Following someone also brings up pixiv's own "Recommended users" panel. A like you already gave in another tab is never counted twice, and if your session has expired you are told so. None of the three are shown on your own works (the same as pixiv itself) |
 
 ![The comment box and the emoji panel](docs/images/comment-form.jpg)
 
@@ -181,6 +181,7 @@ view at actual size" is off, and the interval and loop while "Auto-advance" is O
 | Viewer | ↳ Use on search results | On | Shows the viewer when you open an artwork from search results (tag pages and the search screen) |
 | Viewer | Show the sidebar | On | Puts the caption, tags, like count and comments beside the image. When off, a link to the artwork page appears next to the close button. On narrow screens, open it with the button at the top right |
 | Viewer | ↳ Sidebar scrolling | Scroll the whole sidebar | Scroll caption and comments as one, or pin the caption and scroll only the comments |
+| Viewer | ↳ Show recommended users after following | On | When you follow someone from the sidebar, pixiv's "Recommended users" panel appears at the bottom of the page. It opens behind the viewer, so close the viewer to use it |
 | Images | Image resolution | Standard (1200px long edge) | Original is sharper but heavier to load |
 | Images | Prefetch | 1 image each way | How many neighbouring pages to load ahead of time: Off, 1 or 3 images each way, or Custom, which lets you choose 1 to 20 each way (at 10 or more, a note warns that it uses a lot of memory) |
 | Images | Also prefetch the adjacent artwork | Off | After an artwork finishes showing, prefetches just one artwork `↑` `↓` may move to next. Moving is faster, but data is used even if you close without moving |
