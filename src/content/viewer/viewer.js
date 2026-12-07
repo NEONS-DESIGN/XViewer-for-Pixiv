@@ -261,11 +261,13 @@ function slideshowTimingChanged(previous, next) {
  * 設定は呼ばれた時点のものを読む。(開いたまま popup で切り替えても次のフォローから効く)
  * @param {() => object} getSettings 今の設定を返す
  * @param {(userId: string) => void} requestRecommend 欄を頼む
+ * @param {(fn: () => void) => void} [defer] 頼むのを後回しにする。欄を探す処理は重いことがあり、フォローボタンの切り替えを先に描かせるため
  * @returns {(userId: string) => void} フォローした作者の ID を受け取る
  */
-export function followedHandler(getSettings, requestRecommend) {
+export function followedHandler(getSettings, requestRecommend, defer = (fn) => { fn(); }) {
 	return (userId) => {
-		if (getSettings().recommendOnFollow === true) requestRecommend(userId);
+		if (getSettings().recommendOnFollow !== true) return;
+		defer(() => { requestRecommend(userId); });
 	};
 }
 
@@ -302,7 +304,7 @@ export function createViewer(deps) {
 	const requestRecommend = deps.requestRecommend
 		?? ((userId) => { doc.defaultView?.dispatchEvent?.(new CustomEvent(NAV_EVENTS.SHOW_RECOMMEND, { detail: userId })); });
 	let settings = deps.settings;
-	const onFollowed = followedHandler(() => settings, requestRecommend);
+	const onFollowed = followedHandler(() => settings, requestRecommend, (fn) => { later(fn, 0); });
 
 	/** @type {HTMLElement|null} */
 	let host = null;

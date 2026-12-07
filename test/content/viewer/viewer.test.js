@@ -1836,3 +1836,25 @@ test('開いたまま設定を切り替えると、次のフォローから押�
 	onFollowed('12');
 	assert.deepEqual(requested, ['12']);
 });
+
+test('おすすめの要求はその場で出さず、後回しにする (フォローボタンの切り替えを先に描かせる)', () => {
+	const requested = [];
+	const deferred = [];
+	const onFollowed = followedHandler(() => ({ recommendOnFollow: true }), (userId) => { requested.push(userId); }, (fn) => { deferred.push(fn); });
+	onFollowed('11');
+	assert.deepEqual(requested, []);
+	for (const fn of deferred) fn();
+	assert.deepEqual(requested, ['11']);
+});
+
+test('後回しにしても、設定は押した時点の値で決める', () => {
+	const requested = [];
+	const deferred = [];
+	let current = { recommendOnFollow: false };
+	const onFollowed = followedHandler(() => current, (userId) => { requested.push(userId); }, (fn) => { deferred.push(fn); });
+	onFollowed('11');
+	current = { recommendOnFollow: true };
+	for (const fn of deferred) fn();
+	assert.deepEqual(requested, []);
+	assert.equal(deferred.length, 0);
+});
