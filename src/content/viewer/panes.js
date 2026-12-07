@@ -86,6 +86,7 @@ export function planPanes(detail, session, settings) {
  * @property {(index: number) => void} [onPageShown] 画像のページが表示されたら呼ぶ。画像ペインだけが使う
  * @property {(index: number) => void} [onPageLoading] 画像のページの読み込みを待ち始めたら呼ぶ。画像ペインだけが使う
  * @property {(userId: string, lang: string) => Promise<object>} [fetchUser] 作者情報の取得。(サイドバーとアクションの両方へ渡す) テストから通信させないために使う
+ * @property {(userId: string) => void} [onFollowed] サイドバーのフォローが成功したら、フォローした作者の ID で呼ぶ
  * @property {object} strings 文言のカタログ (src/i18n)
  * @property {typeof createImagePane} [createImagePane] 画像ペインの差し替え口。テストが組み立ての順番を記録するために使う
  * @property {typeof createUgoiraPlayer} [createUgoiraPlayer] うごイラペインの差し替え口。テストが組み立ての順番を記録するために使う
@@ -202,6 +203,7 @@ export async function renderWork(detail, session, settings, targets) {
 				container: ownSidebar.countsSlot(),
 				followContainer: ownSidebar.followSlot(),
 				fetchUser: targets.fetchUser,
+				onFollowed: targets.onFollowed,
 				strings,
 			});
 			actionsPane.render(detail);

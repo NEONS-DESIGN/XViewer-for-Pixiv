@@ -16,6 +16,7 @@ import {
 	IMAGE_QUALITY,
 	KEYS,
 	LOADING_STATUS_DELAY_MS,
+	NAV_EVENTS,
 	NEIGHBOR_PREFETCH_TTL_MS,
 	POPUP_THEMES,
 	PRESS_PREFETCH_TTL_MS,
@@ -173,6 +174,7 @@ const KEEP_OPEN_SELECTOR = [
  * @property {(id: number) => void} [clearTimeout] 上の取り消し。既定は window.clearTimeout
  * @property {() => HTMLImageElement} [createImage] 隣の作品の画像を読んでおく Image の工場。Node には Image が無い
  * @property {(key: string, value: unknown) => Promise<boolean>} [saveSetting] 設定の保存。既定は common/storage.js の saveSetting
+ * @property {(userId: string) => void} [requestRecommend] pixiv 本体の「おすすめユーザー」欄を頼む。既定は注入スクリプトへのイベント
  */
 
 /**
@@ -255,6 +257,19 @@ function slideshowTimingChanged(previous, next) {
 }
 
 /**
+ * フォローが成功したときの処理を作る。設定 recommendOnFollow が真なら、おすすめユーザー欄を頼む。
+ * 設定は呼ばれた時点のものを読む。(開いたまま popup で切り替えても次のフォローから効く)
+ * @param {() => object} getSettings 今の設定を返す
+ * @param {(userId: string) => void} requestRecommend 欄を頼む
+ * @returns {(userId: string) => void} フォローした作者の ID を受け取る
+ */
+export function followedHandler(getSettings, requestRecommend) {
+	return (userId) => {
+		if (getSettings().recommendOnFollow === true) requestRecommend(userId);
+	};
+}
+
+/**
  * 作品詳細を取れなかった理由を、利用者向けの文言にする。
  * 見分けるのは「作品が無い (削除・非公開)」と「通信の失敗」だけで、他は共通の文言にする。
  * @param {unknown} error 取得で投げられた例外
@@ -283,7 +298,11 @@ export function createViewer(deps) {
 	const cancelLater = deps.clearTimeout ?? ((id) => clearTimeout(id));
 	const createImage = deps.createImage ?? (() => new Image());
 	const persistSetting = deps.saveSetting ?? saveSetting;
+	// 欄は pixiv 本体の Redux が持つので、page world の注入スクリプトに開かせる
+	const requestRecommend = deps.requestRecommend
+		?? ((userId) => { doc.defaultView?.dispatchEvent?.(new CustomEvent(NAV_EVENTS.SHOW_RECOMMEND, { detail: userId })); });
 	let settings = deps.settings;
+	const onFollowed = followedHandler(() => settings, requestRecommend);
 
 	/** @type {HTMLElement|null} */
 	let host = null;
@@ -948,6 +967,7 @@ export function createViewer(deps) {
 			sidebar,
 			zoom: zoomLayer,
 			fetchUser: deps.fetchUser,
+			onFollowed,
 			strings,
 			startPage,
 			ugoiraRate,
