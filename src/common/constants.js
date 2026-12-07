@@ -240,7 +240,34 @@ export const NAV_EVENTS = Object.freeze({
 	 * Next.js の state を壊すので、読むのも書くのも page world に任せる。
 	 */
 	REPLACE_URL: 'xviewer:replace-url',
+	/**
+	 * content script -> 注入側。pixiv 本体の「おすすめユーザー」欄を開かせる。(detail はフォローしたユーザー ID の文字列)
+	 * 欄は本体の Redux が持つので、本体と同じ world からしか開けない。
+	 */
+	SHOW_RECOMMEND: 'xviewer:show-recommend',
 });
+
+/**
+ * pixiv 本体の「おすすめユーザー」欄を開くために探す目印。
+ * 本体の内部の名前なので、変わったら欄が出なくなるだけで、フォローには影響させない。
+ */
+export const PIXIV_RECOMMEND_MARKERS = Object.freeze({
+	/** Next.js の webpack が chunk を積む window のプロパティ名 */
+	CHUNK_KEY: 'webpackChunk_N_E',
+	/** 欄を開く action 名 */
+	OPEN: 'pixiv/recommendUsers/OPEN_RECOMMEND',
+	/** 欄を閉じる action 名。おすすめのモジュールを見分けるのに使う */
+	CLOSE: 'pixiv/recommendUsers/CLOSE_RECOMMEND',
+	/** 欄の中の 1 人を、その人を種にしたおすすめで差し替える action 名 */
+	REPLACE: 'pixiv/recommendUsers/REPLACE_USER',
+	/** React のアプリを描く根の要素の id */
+	ROOT_ID: '__next',
+	/** React が根の要素に付ける fiber のキーの接頭辞 */
+	FIBER_KEY_PREFIX: '__reactContainer$',
+});
+
+/** react-redux の store を探して fiber を辿るノード数の上限。本体の木が深くなっても固まらないための歯止め */
+export const FIBER_SEARCH_LIMIT = 5000;
 
 /** history をフック済みであることを示す window のプロパティ名。二重注入の防止に使う。 */
 export const NAV_HOOK_FLAG = '__xviewerNavHooked';
