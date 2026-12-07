@@ -55,6 +55,7 @@ export function countLabel(label, count, strings) {
  * @property {(userId: string, lang: string) => Promise<object>} [fetchUser] ユーザー情報の取得。既定は /ajax/user/{id}
  * @property {(userId: string, patch: object) => void} [patchUser] 覚えているユーザー情報の書き換え。既定は pixiv/user.js
  * @property {object} [actions] 更新系の差し替え。テストから通信させないために使う
+ * @property {(userId: string) => void} [onFollowed] フォロー (解除ではない) が成功したら、フォローした作者の ID で呼ぶ
  * @property {object} strings 文言のカタログ (src/i18n)
  */
 
@@ -225,6 +226,19 @@ export function createActionsBar(deps) {
 	}
 
 	/**
+	 * フォローが成功したことを依存へ知らせる。知らせる先の失敗はフォローの結果に影響させない。
+	 * @param {string} userId フォローした作者の ID
+	 * @returns {void}
+	 */
+	function notifyFollowed(userId) {
+		try {
+			deps.onFollowed?.(userId);
+		} catch (error) {
+			warn('follow notify failed', error);
+		}
+	}
+
+	/**
 	 * フォローボタンを作って描く。
 	 * 状態が分かるまでは押せない。押した先が「フォロー」か「解除」か決まらないため。
 	 * @param {object} detail 正規化した作品詳細
@@ -245,6 +259,8 @@ export function createActionsBar(deps) {
 				// 覚えている応答へ書き戻す。次の作品でも取り直さずに今の状態が出る。
 				// 画面ではなく共有の控えなので、待つ間に次の作品へ送られていても書く
 				patchUser(detail.userId, { isFollowed: next });
+				// フォローは済んでいるので、作品を送られていても知らせる
+				if (next) notifyFollowed(detail.userId);
 				if (disposed) return;
 				following = next;
 				applyFollowState(button, following);

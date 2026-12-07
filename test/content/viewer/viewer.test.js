@@ -30,7 +30,7 @@ export async function load(url, context, next) {
 	return next(url, context);
 }
 `)}`);
-const { createViewer, isTextEntry, isRangeInput, isTypingTarget } = await import('../../../src/content/viewer/viewer.js');
+const { createViewer, followedHandler, isTextEntry, isRangeInput, isTypingTarget } = await import('../../../src/content/viewer/viewer.js');
 
 /** 実際の CDN と同じ形の URL。safeCdnUrl の関門を通す必要がある。 */
 const REGULAR_URL = 'https://i.pximg.net/img-master/img/2026/09/10/00/00/00/x_p0_master1200.jpg';
@@ -1810,4 +1810,29 @@ test('閉じると visibilitychange を外し、タイマーを残さない。�
 	await find(stage(), 'img').dispatch('load', {});
 	assert.deepEqual(timers.ids(SLIDESHOW_TEST_INTERVAL_MS), [], '再生は持ち越さない');
 	assert.equal(find(stage(), '.slideshow-toggle').getAttribute('aria-label'), createStrings('ja').slideshow.PLAY);
+});
+
+test('設定がオンならフォロー成功でおすすめを頼む', () => {
+	const requested = [];
+	const onFollowed = followedHandler(() => ({ recommendOnFollow: true }), (userId) => { requested.push(userId); });
+	onFollowed('11');
+	assert.deepEqual(requested, ['11']);
+});
+
+test('設定がオフならおすすめを頼まない', () => {
+	const requested = [];
+	const onFollowed = followedHandler(() => ({ recommendOnFollow: false }), (userId) => { requested.push(userId); });
+	onFollowed('11');
+	assert.deepEqual(requested, []);
+});
+
+test('開いたまま設定を切り替えると、次のフォローから押した時点の設定に従う', () => {
+	const requested = [];
+	let current = { recommendOnFollow: true };
+	const onFollowed = followedHandler(() => current, (userId) => { requested.push(userId); });
+	current = { recommendOnFollow: false };
+	onFollowed('11');
+	current = { recommendOnFollow: true };
+	onFollowed('12');
+	assert.deepEqual(requested, ['12']);
 });

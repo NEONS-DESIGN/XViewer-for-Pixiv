@@ -105,6 +105,7 @@ function setup(overrides = {}) {
 		fetchUser: overrides.fetchUser ?? (async () => ({ isFollowed: false })),
 		patchUser: overrides.patchUser ?? ((userId, patch) => { patched.push([userId, patch]); }),
 		actions: overrides.actions,
+		onFollowed: overrides.onFollowed,
 		strings: STRINGS,
 	});
 	return {
@@ -342,6 +343,77 @@ test('フォローの応答を待つ間に破棄されても、覚えている�
 	assert.deepEqual(patched, [['54734418', { isFollowed: true }]]);
 	assert.equal(button.title, 'フォロー');
 	assert.equal(button.classList.contains('is-on'), false);
+});
+
+test('フォローが成功したら onFollowed に作者の ID を渡す', async () => {
+	const followed = [];
+	const { followContainer, bar } = setup({
+		actions: { followUser: async () => {}, unfollowUser: async () => {} },
+		onFollowed: (userId) => { followed.push(userId); },
+	});
+	bar.render(DETAIL);
+	await settle();
+	await followContainer.children[0].dispatch('click');
+	assert.deepEqual(followed, ['54734418']);
+	bar.dispose();
+});
+
+test('フォロー解除では onFollowed を呼ばない', async () => {
+	const followed = [];
+	const { followContainer, bar } = setup({
+		fetchUser: async () => ({ isFollowed: true }),
+		actions: { followUser: async () => {}, unfollowUser: async () => {} },
+		onFollowed: (userId) => { followed.push(userId); },
+	});
+	bar.render(DETAIL);
+	await settle();
+	await followContainer.children[0].dispatch('click');
+	assert.deepEqual(followed, []);
+	bar.dispose();
+});
+
+test('フォローに失敗したら onFollowed を呼ばない', async () => {
+	const followed = [];
+	const { followContainer, bar } = setup({
+		actions: { followUser: async () => { throw new Error('500'); } },
+		onFollowed: (userId) => { followed.push(userId); },
+	});
+	bar.render(DETAIL);
+	await settle();
+	await followContainer.children[0].dispatch('click');
+	assert.deepEqual(followed, []);
+	bar.dispose();
+});
+
+test('フォローの応答を待つ間に破棄されても onFollowed は呼ぶ', async () => {
+	// フォロー自体は済んでいるので、本体と同じくおすすめを出す
+	let finish;
+	const followed = [];
+	const { followContainer, bar } = setup({
+		actions: { followUser: () => new Promise((resolve) => { finish = resolve; }) },
+		onFollowed: (userId) => { followed.push(userId); },
+	});
+	bar.render(DETAIL);
+	await settle();
+	const clicking = followContainer.children[0].dispatch('click');
+	bar.dispose();
+	finish();
+	await clicking;
+	assert.deepEqual(followed, ['54734418']);
+});
+
+test('onFollowed が投げてもボタンはフォロー中になる', async () => {
+	const { followContainer, bar } = setup({
+		actions: { followUser: async () => {} },
+		onFollowed: () => { throw new Error('bridge failed'); },
+	});
+	bar.render(DETAIL);
+	await settle();
+	const button = followContainer.children[0];
+	await button.dispatch('click');
+	assert.equal(button.title, 'フォロー中');
+	assert.equal(button.classList.contains('is-on'), true);
+	bar.dispose();
 });
 
 test('フォローに失敗したら書き戻さない', async () => {
