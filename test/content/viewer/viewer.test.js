@@ -1811,7 +1811,7 @@ test('閉じると visibilitychange を外し、タイマーを残さない。�
 	assert.deepEqual(timers.ids(SLIDESHOW_TEST_INTERVAL_MS), [], '再生は持ち越さない');
 	assert.equal(find(stage(), '.slideshow-toggle').getAttribute('aria-label'), createStrings('ja').slideshow.PLAY);
 });
-
+
 test('設定がオンならフォロー成功でおすすめを頼む', () => {
 	const requested = [];
 	const onFollowed = followedHandler(() => ({ recommendOnFollow: true }), (userId) => { requested.push(userId); });
