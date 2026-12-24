@@ -238,7 +238,7 @@
 				</div>
 				<div class="card">
 					<h3><span class="card-icon"><svg aria-hidden="true"><use href="#i-tune"></use></svg></span>Fine-tune it</h3>
-					<p>On the settings popup's Advanced tab, pick the sidebar width and how many comments load at once from preset steps, and set the background darkness and click area widths with sliders. The edge click area takes separate left/right and top/bottom widths, and prefetch can be set anywhere from 1 to 20 images each way.</p>
+					<p>On the settings popup's Advanced tab, pick the sidebar width and how many comments load at once from preset steps, and set the background darkness, the click area widths, and the transparency and blur of the auto-advance control bar with sliders. You can also change how long the control bar stays before it hides, or keep it always visible. The edge click area takes separate left/right and top/bottom widths, and prefetch can be set anywhere from 1 to 20 images each way.</p>
 				</div>
 				<div class="card wide">
 					<h3><span class="card-icon"><svg aria-hidden="true"><use href="#i-timer"></use></svg></span>Auto-advance</h3>
@@ -327,7 +327,7 @@
 						<li>Pick the image resolution and how many pages to prefetch, to suit your connection</li>
 						<li>Choose whether to use the viewer on user pages, the home page and search results, one by one</li>
 						<li>Choose how the sidebar appears and scrolls, whether clicking the backdrop closes the viewer, whether clicking the screen edges moves you along, and even the auto-advance interval</li>
-						<li>On the Advanced tab, pick the sidebar width and how many comments load at once from preset steps, and fine-tune the background darkness and click area widths with sliders</li>
+						<li>On the Advanced tab, pick the sidebar width and how many comments load at once from preset steps, and fine-tune the background darkness, the click area widths, and the auto-advance control bar’s transparency, blur and hide time with sliders</li>
 						<li>Related options are grouped as parent and child. While a parent is off, its children cannot be changed, and the popup tells you which option to turn on</li>
 						<li>Turn the viewer off and pixiv behaves exactly as it did before, while hiding the pickup section, infinite scroll and grid tab order keep working</li>
 					</ul>
@@ -528,6 +528,24 @@
 							<td>Width of the left and right edges used to turn pages in actual-size view. With Custom, choose from 5% to 35% in 5% steps</td>
 						</tr>
 						<tr>
+							<td>Auto-advance</td>
+							<td>Control bar transparency</td>
+							<td class="default">0%</td>
+							<td>How see-through the background of the auto-advance control bar is. Choose from 0% to 100% in 5% steps. The higher the value, the more the image behind shows through</td>
+						</tr>
+						<tr>
+							<td>Auto-advance</td>
+							<td>Control bar background blur</td>
+							<td class="default">0px</td>
+							<td>How strongly the image showing through the control bar is blurred. Choose from 0 to 20px. Not available while the transparency is 0%</td>
+						</tr>
+						<tr>
+							<td>Auto-advance</td>
+							<td>Time until the control bar hides</td>
+							<td class="default">3 s</td>
+							<td>How long the mouse stays still before the control bar hides. Choose 3 seconds, Always show, or Custom, which lets you pick 0 to 10 seconds in 0.5-second steps. At 0 seconds, the bar appears only while the cursor is over its position</td>
+						</tr>
+						<tr>
 							<td>Comments</td>
 							<td>Comments loaded at once</td>
 							<td class="default">30 comments</td>
@@ -641,7 +659,7 @@
 				</div>
 				<div class="card">
 					<h3>What is stored</h3>
-					<p>The 32 preferences you choose, plus the pixiv display language it last saw. Both stay inside your browser and never leave it.</p>
+					<p>The 36 preferences you choose, plus the pixiv display language it last saw. Both stay inside your browser and never leave it.</p>
 				</div>
 				<div class="card">
 					<h3>Permissions</h3>

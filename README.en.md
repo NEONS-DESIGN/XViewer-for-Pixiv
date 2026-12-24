@@ -86,7 +86,7 @@ The caption, tags, post date, counters and comments sit beside the image in a si
 | | |
 | --- | --- |
 | **Theme** | The viewer follows pixiv's own dark / light setting. The settings popup can be switched by hand |
-| **Fine-grained settings** | The Settings tab (viewer, images, user pages, controls, auto-advance) and the Advanced tab (viewer, controls, comments) let you tune where the viewer is used, image quality, prefetch, how the sidebar appears and how wide it is, background darkness, the auto-advance interval, infinite scroll and more |
+| **Fine-grained settings** | The Settings tab (viewer, images, user pages, controls, auto-advance) and the Advanced tab (viewer, controls, auto-advance, comments) let you tune where the viewer is used, image quality, prefetch, how the sidebar appears and how wide it is, background darkness, the auto-advance interval, infinite scroll and more |
 | **Accessibility** | A focus trap, `role="dialog"`, and a tidier tab order on the grid. Opening and closing works entirely from the keyboard |
 
 ## Requirements
@@ -169,7 +169,7 @@ are grouped so you can tune each part to suit you. Settings marked `↳` belong 
 A setting cannot be changed while the setting it depends on is off. (Everything to do with the viewer while
 "Use the viewer" is off, the sidebar widths and the number of comments while "Show the sidebar" is off, the edge
 click area width while "Click the edges to navigate" is Off, the actual-size click area width while "Click to
-view at actual size" is off, and the interval and loop while "Auto-advance" is Off) The Licenses tab carries the disclaimer and the notices for the bundled third-party assets.
+view at actual size" is off, and the interval, the loop and the control bar options while "Auto-advance" is Off) The Licenses tab carries the disclaimer and the notices for the bundled third-party assets.
 
 **Settings tab**
 
@@ -204,6 +204,9 @@ view at actual size" is off, and the interval and loop while "Auto-advance" is O
 | Viewer | Background darkness | Match the theme | How dark the black layer behind the image is: match the theme (92% in dark mode, 88% in light mode) or, with Custom, choose from 0% to 100% in 10% steps. Lower values let the page behind show through |
 | Controls | Edge click area width | 25% | Width of the edges used for edge-click navigation, relative to the image area. With Custom, choose the left/right and top/bottom widths separately, from 5% to 35% in 5% steps |
 | Controls | Actual-size click area width | 25% | Width of the left and right edges used to turn pages in actual-size view. With Custom, choose from 5% to 35% in 5% steps |
+| Auto-advance | Control bar transparency | 0% | How see-through the background of the auto-advance control bar is. Choose from 0% to 100% in 5% steps. The higher the value, the more the image behind shows through |
+| Auto-advance | Control bar background blur | 0px | How strongly the image showing through the control bar is blurred. Choose from 0 to 20px. Not available while the transparency is 0% |
+| Auto-advance | Time until the control bar hides | 3 s | How long the mouse stays still before the control bar hides. Choose 3 seconds, Always show, or Custom, which lets you pick 0 to 10 seconds in 0.5-second steps. At 0 seconds, the bar appears only while the cursor is over its position |
 | Comments | Comments loaded at once | 30 comments | Number of comments loaded when an artwork opens and when you press "Show more". Choose 10, 20, 30 or 50. Applies from the next artwork you open |
 
 The settings popup can be switched between dark and light from the icon in its top right. It follows
