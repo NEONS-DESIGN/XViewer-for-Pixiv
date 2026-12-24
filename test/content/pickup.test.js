@@ -95,3 +95,28 @@ test('隠す規則は 1 本だけ', () => {
 	// 他所の見た目まで変えると、原因の切り分けができなくなる
 	assert.equal((PICKUP_HIDE_CSS.match(/\{/g) ?? []).length, 1);
 });
+
+test('sync は設定がオンで、プロフィールのホームにいるときだけ隠す', () => {
+	const hider = attachPickupHider(fakeDoc());
+	hider.sync({ enabled: true, path: '/users/1', isModal: false });
+	assert.equal(hider.isActive(), true);
+	hider.sync({ enabled: true, path: '/users/1/artworks', isModal: false });
+	assert.equal(hider.isActive(), false);
+	hider.sync({ enabled: false, path: '/users/1', isModal: false });
+	assert.equal(hider.isActive(), false);
+});
+
+test('ビュワーを開いている間は URL が作品ページでも、後ろのページで決める', () => {
+	// 開いたまま設定を変えたときに欄が出直すと、後ろのページの並びが下へ押し出される
+	const hider = attachPickupHider(fakeDoc());
+	hider.sync({ enabled: true, path: '/users/1', isModal: false });
+	hider.sync({ enabled: true, path: '/artworks/10', isModal: true });
+	assert.equal(hider.isActive(), true, 'ほかの設定を変えても隠したまま');
+	hider.sync({ enabled: false, path: '/artworks/10', isModal: true });
+	assert.equal(hider.isActive(), false, 'この設定を切ったら出す');
+	hider.sync({ enabled: true, path: '/artworks/10', isModal: true });
+	assert.equal(hider.isActive(), true, '入れ直したら隠す');
+	// 本体の作品ページへ移ったときはモーダルではないので外す
+	hider.sync({ enabled: true, path: '/artworks/10', isModal: false });
+	assert.equal(hider.isActive(), false);
+});

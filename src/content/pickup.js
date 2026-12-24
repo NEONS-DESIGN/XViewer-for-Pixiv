@@ -5,8 +5,9 @@
  * (React の描き直しに追従させ、ちらつかせないため)
  *
  * 欄が出るのはホームタブだけだが、content script は www.pixiv.net 全体で走るため、
- * どのパスで効かせるかは呼び出し側 (main.js) が isProfileHome で決める。
+ * 今のパスを呼び出し側 (main.js) から受け取り、ホームのときだけ効かせる。
  */
+import { isProfileHome } from './page.js';
 import { PICKUP_SECTION_SELECTOR } from '../common/constants.js';
 import { createStyleHandle } from '../common/style-injector.js';
 
@@ -26,22 +27,41 @@ ${PICKUP_SECTION_SELECTOR} {
 
 /**
  * ピックアップ欄を隠す CSS の出し入れを受け持つ。
- * 作った時点では何もせず、setActive(true) で初めて差し込む。
+ * 作った時点では何もせず、sync() か setActive(true) で初めて差し込む。
  * 失敗しても欄が隠れないだけでページは読めるので、投げずに戻る。(style-injector が受ける)
  * @param {Document} doc 対象のドキュメント
- * @returns {{setActive: (active: boolean) => void, isActive: () => boolean, dispose: () => void}} 出し入れ
+ * @returns {{setActive: (active: boolean) => void, sync: (now: {enabled: boolean, path: string, isModal: boolean}) => void,
+ *   isActive: () => boolean, dispose: () => void}} 出し入れ
  */
 export function attachPickupHider(doc) {
 	const style = createStyleHandle(doc, PICKUP_STYLE_ID, PICKUP_HIDE_CSS, 'pickup hide');
+	/** 見えているページ (モーダルを開いている間はその後ろのページ) がプロフィールのホームか */
+	let onHome = false;
+
+	/**
+	 * 隠すかどうかを切り替える。
+	 * @param {boolean} active true で差し込み、false で外す
+	 * @returns {void}
+	 */
+	function setActive(active) {
+		if (active) style.show();
+		else style.hide();
+	}
+
 	return {
+		setActive,
 		/**
-		 * 隠すかどうかを切り替える。
-		 * @param {boolean} active true で差し込み、false で外す
+		 * 設定と今のページに合わせる。
+		 * モーダルを開いている間の URL は作品ページなので使わず、開く前に見ていたページで決める。
+		 * @param {object} now 今の状態
+		 * @param {boolean} now.enabled 欄を隠す設定か
+		 * @param {string} now.path location.pathname
+		 * @param {boolean} now.isModal 自分のモーダルを開いている最中か
 		 * @returns {void}
 		 */
-		setActive(active) {
-			if (active) style.show();
-			else style.hide();
+		sync({ enabled, path, isModal }) {
+			if (!isModal) onHome = isProfileHome(path);
+			setActive(enabled && onHome);
 		},
 		isActive: style.isActive,
 		dispose: style.dispose,

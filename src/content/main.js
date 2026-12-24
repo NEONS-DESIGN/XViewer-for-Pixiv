@@ -5,7 +5,6 @@
 import {
 	isViewerTarget,
 	pageKind,
-	isProfileHome,
 	parseArtworkPath,
 	parseUserPage,
 	pageKey,
@@ -41,7 +40,7 @@ let tabSkip = null;
 /** @type {{dispose: () => void}|null} グリッドのフォーカス枠の CSS */
 let focusStyle = null;
 /**
- * @type {{setActive: (active: boolean) => void, dispose: () => void}|null}
+ * @type {ReturnType<typeof attachPickupHider>|null}
  * ピックアップ欄を隠す CSS。ビュワーの入切とは独立に効くので stop() では触らない
  */
 let pickupHider = null;
@@ -272,10 +271,11 @@ function syncFocusStyle() {
 /**
  * ピックアップ欄を隠す CSS を、今の設定と URL に合わせる。
  * 欄が出るのはプロフィールのホームだけなので、他のパスでは外して pixiv 標準へ戻す。
+ * 自分のモーダルの最中は URL が作品ページなので、後ろのページに合わせたままにする。
  * @returns {void}
  */
 function syncPickup() {
-	pickupHider?.setActive(Boolean(settings?.hidePickup) && isProfileHome(location.pathname));
+	pickupHider?.sync({ enabled: Boolean(settings?.hidePickup), path: location.pathname, isModal: isViewingOwnWork() });
 }
 
 /**
