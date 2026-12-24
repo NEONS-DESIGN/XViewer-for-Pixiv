@@ -99,6 +99,26 @@ const CDN_HOSTS = Object.freeze(['i.pximg.net', 's.pximg.net']);
 const CDN_PROTOCOL = 'https:';
 
 /**
+ * サムネイルの URL。正方形に切り抜いたもの・縮小版・投稿者が切り抜きを選んだもの (custom-thumb) がある。
+ * うごイラにはページ番号 (`_p0`) が付かず、作品によっては ID の後ろにハッシュが付く。
+ * 1 番目の組は日時と作品 ID を含む共通の部分、2 番目は作品 ID。
+ */
+const THUMBNAIL_URL_PATTERN = /^https:\/\/i\.pximg\.net\/(?:c\/[^/]+\/)?(?:img-master|custom-thumb)(\/img\/(?:\d+\/){6}(\d+)(?:-[0-9a-f]+)?(?:_p\d+)?)_(?:square|master|custom)1200\.jpg$/;
+
+/**
+ * サムネイルの URL から、同じページの標準画質 (urls.regular) の URL を組む。
+ * 詳細の応答より先に画像を読み始めるための見込みで、表示には必ず応答の URL を使うこと。
+ * @param {string|null|undefined} url サムネイルの URL
+ * @param {string} illustId 作品 ID。URL の中の ID と違えば組まない
+ * @returns {string|null} 標準画質の URL。作品のサムネイルでなければ null
+ */
+export function regularUrlFromThumbnail(url, illustId) {
+	const matched = typeof url === 'string' ? THUMBNAIL_URL_PATTERN.exec(url) : null;
+	if (!matched || matched[2] !== String(illustId)) return null;
+	return `https://i.pximg.net/img-master${matched[1]}_master1200.jpg`;
+}
+
+/**
  * API が返した URL が pixiv の CDN を指しているかを確かめる。
  * 応答の値をそのまま外部オリジンへのリクエストにしないための関門。
  * 相対 URL は CDN を指しえないので受け付けない。

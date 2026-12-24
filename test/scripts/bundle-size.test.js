@@ -12,8 +12,8 @@ import { fromRoot } from '../../scripts/paths.mjs';
  */
 const BUNDLE_BUDGETS = Object.freeze({
 	'content.js': 195_000,
-	'inject.js': 7_000,
-	'popup/popup.js': 38_000,
+	'inject.js': 4_500,
+	'popup/popup.js': 35_500,
 });
 
 /**

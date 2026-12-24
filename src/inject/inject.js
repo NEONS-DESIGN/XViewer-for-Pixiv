@@ -9,7 +9,9 @@
  * ここはサイト本体の動作の経路に割り込む。壊さないことを最優先にし、
  * 元の戻り値をそのまま返す・例外を外へ出さない・外せるようにする、の 3 点を守る。
  */
-import { NAV_EVENTS, NAV_HOOK_FLAG } from '../common/constants.js';
+import { NAV_EVENTS } from '../common/page-events.js';
+import { NAV_HOOK_FLAG } from './markers.js';
+import { syncPage } from './page-sync.js';
 import { showRecommend } from './recommend.js';
 
 /** 包む history のメソッド。 */
@@ -119,5 +121,8 @@ window.addEventListener(NAV_EVENTS.REHOOK, hook);
 window.addEventListener(NAV_EVENTS.REPLACE_URL, replaceUrl);
 window.addEventListener(NAV_EVENTS.SHOW_RECOMMEND, (event) => {
 	showRecommend(window, /** @type {CustomEvent} */ (event).detail);
+});
+window.addEventListener(NAV_EVENTS.SYNC_PAGE, (event) => {
+	syncPage(window, /** @type {CustomEvent} */ (event).detail);
 });
 hook();

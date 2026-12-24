@@ -1,6 +1,7 @@
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { NAV_EVENTS, NAV_HOOK_FLAG } from '../../src/common/constants.js';
+import { NAV_EVENTS } from '../../src/common/page-events.js';
+import { NAV_HOOK_FLAG } from '../../src/inject/markers.js';
 
 /**
  * 注入スクリプトが触る page world の最小の代役を用意する。

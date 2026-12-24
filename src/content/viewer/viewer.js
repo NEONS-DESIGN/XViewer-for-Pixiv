@@ -16,7 +16,6 @@ import {
 	IMAGE_QUALITY,
 	KEYS,
 	LOADING_STATUS_DELAY_MS,
-	NAV_EVENTS,
 	NEIGHBOR_PREFETCH_TTL_MS,
 	POPUP_THEMES,
 	PRESS_PREFETCH_TTL_MS,
@@ -28,17 +27,18 @@ import {
 	SLIDESHOW_MODES,
 	SLIDESHOW_SAVE_DELAY_MS,
 } from '../../common/constants.js';
+import { NAV_EVENTS } from '../../common/page-events.js';
 import { createIcon } from '../../common/icons.js';
-import { assignImageSrc } from '../../common/image-source.js';
 import { currentLocalePrefix } from '../../common/locale.js';
 import { warn } from '../../common/log.js';
 import { navZoneSizesOf, saveSetting } from '../../common/storage.js';
 import { getJson, FRESH_FETCH_INIT } from '../../pixiv/client.js';
 import { clearUserCache } from '../../pixiv/user.js';
 import { PIXIV_ERROR_KINDS } from '../../pixiv/errors.js';
-import { artworkPath, illustUrl, safeCdnUrl } from '../../pixiv/endpoints.js';
+import { artworkPath, illustUrl, regularUrlFromThumbnail } from '../../pixiv/endpoints.js';
 import { fetchIllustPages, fetchUgoiraMeta } from '../../pixiv/illust-assets.js';
 import { normalizeDetail, ILLUST_TYPES } from '../../pixiv/normalize.js';
+import { createPageSync } from '../page-sync.js';
 import { readSession } from '../session.js';
 import { el, btn, createAlert, externalLink } from './dom.js';
 import { isRendered } from './focus.js';
@@ -58,6 +58,7 @@ import { blockReason } from './blocked.js';
 import { createZoomLayer } from './zoom.js';
 import { createNavigation } from './navigation.js';
 import { createNavZones, eventPathMatches } from './nav-zones.js';
+import { createImageWarmer } from './image-warmer.js';
 import { createPrefetchSlot } from './prefetch-slot.js';
 import { createSlideshow } from './slideshow.js';
 import { createSlideshowControls } from './slideshow-controls.js';
@@ -134,6 +135,9 @@ const NEIGHBOR_DETAIL_FETCH_INIT = Object.freeze({ ...FRESH_FETCH_INIT, priority
 /** 隣の作品の 1 枚目を読んでおく Image の fetchPriority。今見ている作品の読み込みより後に回す。 */
 const NEIGHBOR_IMAGE_PRIORITY = 'low';
 
+/** 押された作品の 1 枚目を先に読む Image の fetchPriority。このあと画面に出す画像なので優先度を上げる。 */
+const PRESSED_IMAGE_PRIORITY = 'high';
+
 /**
  * ステージの中で押しても閉じない要素。
  *
@@ -175,6 +179,8 @@ const KEEP_OPEN_SELECTOR = [
  * @property {() => HTMLImageElement} [createImage] 隣の作品の画像を読んでおく Image の工場。Node には Image が無い
  * @property {(key: string, value: unknown) => Promise<boolean>} [saveSetting] 設定の保存。既定は common/storage.js の saveSetting
  * @property {(userId: string) => void} [requestRecommend] pixiv 本体の「おすすめユーザー」欄を頼む。既定は注入スクリプトへのイベント
+ * @property {(workId: string) => string|null} [thumbnailOf] 後ろの一覧に出ている作品のサムネイルの URL を返す。上下キーで送ったときに 1 枚目を先に読み始めるのに使う
+ * @property {import('../page-sync.js').PageSync} [pageSync] フォローとブックマークを後ろのページの表示へ写す口
  */
 
 /**
@@ -288,9 +294,9 @@ export function loadFailedMessage(error, strings) {
  * ビュワーを作る。
  * 生成した時点では画面に何も出さない。open() で初めて表示する。
  * @param {ViewerDeps} deps 依存
- * @returns {{open: (workId: string, nextSequence?: import('../sequence.js').Sequence, options?: {startPage?: number}) => Promise<void>,
+ * @returns {{open: (workId: string, nextSequence?: import('../sequence.js').Sequence, options?: {startPage?: number, thumbnailUrl?: string|null}) => Promise<void>,
  *   close: () => void, isOpen: () => boolean, dispose: () => void, setSettings: (s: object) => void,
- *   prefetchOnPress: (workId: string) => void, cancelPressPrefetch: () => void}}
+ *   prefetchOnPress: (workId: string, options?: {startPage?: number, thumbnailUrl?: string|null}) => void, cancelPressPrefetch: () => void}}
  */
 export function createViewer(deps) {
 	const { doc, strings } = deps;
@@ -304,7 +310,10 @@ export function createViewer(deps) {
 	const requestRecommend = deps.requestRecommend
 		?? ((userId) => { doc.defaultView?.dispatchEvent?.(new CustomEvent(NAV_EVENTS.SHOW_RECOMMEND, { detail: userId })); });
 	let settings = deps.settings;
-	const onFollowed = followedHandler(() => settings, requestRecommend, (fn) => { later(fn, 0); });
+	const pageSync = deps.pageSync ?? createPageSync(doc);
+	// 本体の描き直しは重いことがあるので、押したボタンの切り替えを先に描かせる
+	const afterPaint = (fn) => { later(fn, 0); };
+	const onFollowed = followedHandler(() => settings, requestRecommend, afterPaint);
 
 	/** @type {HTMLElement|null} */
 	let host = null;
@@ -355,10 +364,10 @@ export function createViewer(deps) {
 	const pressSlot = createPrefetchSlot({ ttlMs: PRESS_PREFETCH_TTL_MS });
 	/** 前後の作品の先読み。描き終えた後に、最後に動いた向きの隣の詳細を 1 件だけ持つ */
 	const neighborSlot = createPrefetchSlot({ ttlMs: NEIGHBOR_PREFETCH_TTL_MS });
-	/** @type {HTMLImageElement|null} 隣の作品の 1 枚目を読んでおく Image。1 つだけ作って使い回す */
-	let neighborImage = null;
-	/** @type {string|null} 1 枚目の画像を温めている作品 ID。別の作品を開いたら止める */
-	let warmedId = null;
+	/** 押された作品の 1 枚目。サムネイルの URL から組み、詳細の応答を待たずに読み始める */
+	const pressedImage = createImageWarmer(createImage, PRESSED_IMAGE_PRIORITY);
+	/** 隣の作品の 1 枚目 */
+	const neighborImage = createImageWarmer(createImage, NEIGHBOR_IMAGE_PRIORITY);
 	// 作品間の移動とキー操作の割り振りは navigation.js が持つ。
 	// ここに残るのはホストの構築と描画の指揮だけ
 	const navigation = createNavigation({
@@ -840,25 +849,34 @@ export function createViewer(deps) {
 	 */
 	function stopNeighborWarm() {
 		neighborSlot.drop();
-		if (neighborImage) assignImageSrc(neighborImage, '');
-		warmedId = null;
+		neighborImage.stop();
 	}
 
 	/**
-	 * 隣の作品の 1 枚目を読んでおく。Image は作り直さず、src を差し替える。
+	 * サムネイルの URL から同じページの標準画質の URL を組み、詳細を待たずに読み始める。
+	 * 標準画質を出す設定のときだけ。(原寸は拡張子が作品ごとに違い、URL を組めない)
 	 * @param {string} workId 作品 ID
-	 * @param {string|undefined} url 1 枚目の URL
+	 * @param {string|null|undefined} thumbnailUrl サムネイルの URL
 	 * @returns {void}
 	 */
-	function warmImage(workId, url) {
-		const safe = safeCdnUrl(url);
-		if (!safe) return;
-		if (!neighborImage) {
-			neighborImage = createImage();
-			neighborImage.fetchPriority = NEIGHBOR_IMAGE_PRIORITY;
-		}
-		assignImageSrc(neighborImage, safe);
-		warmedId = workId;
+	function warmFromThumbnail(workId, thumbnailUrl) {
+		pressedImage.keepOnly(workId);
+		if (!thumbnailUrl || pressedImage.isWarming(workId)) return;
+		if (settings.imageQuality !== IMAGE_QUALITY.REGULAR) return;
+		pressedImage.warm(workId, regularUrlFromThumbnail(thumbnailUrl, workId));
+	}
+
+	/**
+	 * 2 枚目以降から開く作品の /pages を、詳細を待たずに取り始める。
+	 * 作品単位で覚える取得へ入れるだけで、画像ペインが同じものを使う。
+	 * @param {string} workId 作品 ID
+	 * @param {number} startPage 最初に出すページ (0 始まり)。0 なら複数枚とは限らないので何もしない
+	 * @returns {void}
+	 */
+	function warmPages(workId, startPage) {
+		if (startPage <= 0) return;
+		// 失敗は覚えないので、画像ペインが取り直して伝える。ここでは未処理の拒否だけを止める
+		fetchIllustPages(workId, strings.lang, { getJsonImpl: fetchJson }).catch(() => {});
 	}
 
 	/**
@@ -896,7 +914,7 @@ export function createViewer(deps) {
 			const detail = normalizeDetail(raw);
 			if (blockReason(detail, readSession(doc))) return;
 			// 1 枚目は開いたときと同じ URL を選ぶ。(うごイラの poster は画質の設定に依らず標準画質)
-			warmImage(id, detail.illustType === ILLUST_TYPES.UGOIRA
+			neighborImage.warm(id, detail.illustType === ILLUST_TYPES.UGOIRA
 				? detail.urls[IMAGE_QUALITY.REGULAR]
 				: detail.urls[settings.imageQuality] ?? detail.urls[IMAGE_QUALITY.REGULAR]);
 			warmAssets(detail);
@@ -969,12 +987,22 @@ export function createViewer(deps) {
 			sidebar,
 			zoom: zoomLayer,
 			fetchUser: deps.fetchUser,
-			onFollowed,
+			onFollowChange: (userId, following) => {
+				afterPaint(() => { pageSync.follow(userId, following); });
+				if (following) onFollowed(userId);
+			},
+			onBookmarkChange: (workId, bookmarkId, isPrivate) => {
+				afterPaint(() => { pageSync.bookmark(workId, bookmarkId, isPrivate); });
+			},
 			strings,
 			startPage,
 			ugoiraRate,
 			onUgoiraRateChange: (rate) => { ugoiraRate = rate; },
-			onPageShown: () => slideshow.pageShown(),
+			onPageShown: (index) => {
+				slideshow.pageShown();
+				// 長く見ている間に隣の先読みの寿命が切れていたら、次の作品へ送る前に取り直す
+				if (index === pageCount() - 1) warmNeighbor();
+			},
 			onPageLoading: () => slideshow.pageLoading(),
 		};
 	}
@@ -1066,9 +1094,10 @@ export function createViewer(deps) {
 	 * 作品を開く。(内部)
 	 * @param {string} workId 作品 ID
 	 * @param {number} [startPage] 最初に出すページ (0 始まり)。作品を送ったときは渡さない (1 枚目から)
+	 * @param {string|null} [thumbnailUrl] 押されたカードのサムネイルの URL。作品を送ったときは渡さない
 	 * @returns {Promise<void>}
 	 */
-	async function openWork(workId, startPage = 0) {
+	async function openWork(workId, startPage = 0, thumbnailUrl = null) {
 		const token = ++requestToken;
 		// 表示し終えるまで自動送りは数えない
 		slideshow.workLoading();
@@ -1079,7 +1108,10 @@ export function createViewer(deps) {
 		openAborter?.abort();
 		const hit = takePrefetched(workId);
 		// 温めていた画像と meta が別の作品のものなら止める。これから開く作品の分は、そのまま読み込みに使わせる
-		if (warmedId !== String(workId)) stopNeighborWarm();
+		if (!neighborImage.isWarming(workId)) stopNeighborWarm();
+		// 詳細の応答を待たずに 1 枚目を読み始める。出すかどうかは、届いた詳細の可視判定が決める
+		warmFromThumbnail(workId, thumbnailUrl ?? deps.thumbnailOf?.(workId));
+		warmPages(workId, startPage);
 		// 先読みが当たったときは、その取得の AbortController を引き継ぐ。次の openWork と close() で止まる
 		const aborter = hit?.controller ?? new AbortController();
 		openAborter = aborter;
@@ -1105,7 +1137,6 @@ export function createViewer(deps) {
 			doc.addEventListener('visibilitychange', onVisibilityChange);
 			// 隠れたタブで開かれることもあるので、張った時点の状態も伝える
 			onVisibilityChange();
-			lockBackground();
 			// 閉じている間にページ側でフォローを切り替えられていても、開いたときは最新を出す。
 			// 開いている間はページのボタンに触れないので、作品を送るたびには捨てない
 			forgetUsers();
@@ -1124,6 +1155,9 @@ export function createViewer(deps) {
 		// 閉じるボタンなど中の部品へ当てないこと。次にキーを押した瞬間に :focus-visible が立ち、
 		// 十字キーでフォーカスが動いたように見える
 		if (!shadow.activeElement) overlay?.focus({ preventScroll: true });
+		// フォーカスを中へ移してから背後を外す。先に inert を付けると、focus() が背後の全カードの
+		// スタイル計算をその場で走らせ、1 枚目の画像の要求が遅れる
+		if (!wasOpen) lockBackground();
 		sidebar.hidden = !settings.showSidebar;
 		// 取得を待たずに差し替える。読み込みに失敗しても作品ページへは行ける
 		applyWorkLink(workId);
@@ -1156,6 +1190,8 @@ export function createViewer(deps) {
 		}
 		cancelLoadingStatus();
 		lastDetail = detail;
+		// 見られない作品と分かったら、見込みで読み始めた画像を最後まで読まない
+		if (blockReason(detail, readSession(doc))) pressedImage.stop();
 		await renderDetail(detail, token, startPage);
 	}
 
@@ -1166,6 +1202,7 @@ export function createViewer(deps) {
 	function close() {
 		// 押し始めの先読みは、開いていない間も走っていることがあるので必ず止める
 		pressSlot.drop();
+		pressedImage.stop();
 		stopNeighborWarm();
 		// 開いていないのに body の style を触ると、ビュワーを開かずに
 		// ブラウザバックしただけで pixiv 本体のインラインスタイルを消してしまう
@@ -1211,7 +1248,8 @@ export function createViewer(deps) {
 		 * 作品を開く。
 		 * @param {string} workId 作品 ID
 		 * @param {import('../sequence.js').Sequence} [nextSequence] 新しい並び。渡されたときだけ差し替える
-		 * @param {{startPage?: number}} [options] 最初に出すページ (0 始まり)。ホームのフィードで押した画像から開くのに使う
+		 * @param {{startPage?: number, thumbnailUrl?: string|null}} [options] 最初に出すページ (0 始まり。ホームのフィードで押した画像から開くのに使う) と、
+		 *   押されたカードのサムネイルの URL (1 枚目を詳細より先に読み始めるのに使う)
 		 * @returns {Promise<void>}
 		 */
 		async open(workId, nextSequence, options = {}) {
@@ -1220,7 +1258,7 @@ export function createViewer(deps) {
 				// 前の並びで決めた隣は、新しい並びの隣とは限らない
 				stopNeighborWarm();
 			}
-			await openWork(workId, options.startPage ?? 0);
+			await openWork(workId, options.startPage ?? 0, options.thumbnailUrl ?? null);
 		},
 
 		close,
@@ -1264,6 +1302,8 @@ export function createViewer(deps) {
 				void openWork(workId, midFetch ? requestedStartPage : (currentPage() ?? requestedStartPage));
 				return;
 			}
+			// 隣の 1 枚目は前の画質で読んでいるので、描き直した後に新しい画質で温め直させる
+			if (changed.includes('imageQuality')) stopNeighborWarm();
 			void redrawMain(changed);
 		},
 
@@ -1271,13 +1311,16 @@ export function createViewer(deps) {
 		dispose: close,
 
 		/**
-		 * 押し始めた時点で作品詳細の取得を進める。
+		 * 押し始めた時点で、作品詳細と 1 枚目の画像の取得を並行して進める。
 		 * 離した先が同じ作品なら openWork がこの結果をそのまま使う。
 		 * @param {string} workId 押された作品 ID
+		 * @param {{startPage?: number, thumbnailUrl?: string|null}} [options] open() の options と同じ
 		 * @returns {void}
 		 */
-		prefetchOnPress(workId) {
+		prefetchOnPress(workId, options = {}) {
 			pressSlot.put(workId, (signal) => startDetailFetch(workId, signal));
+			warmFromThumbnail(workId, options.thumbnailUrl);
+			warmPages(workId, options.startPage ?? 0);
 		},
 
 		/**
@@ -1286,6 +1329,7 @@ export function createViewer(deps) {
 		 */
 		cancelPressPrefetch() {
 			pressSlot.drop();
+			pressedImage.stop();
 		},
 	};
 }

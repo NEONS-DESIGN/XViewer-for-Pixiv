@@ -6,7 +6,7 @@
  * 途中で終わっているときに空白ができて地続きにならない。
  * React は外から append した li を消さない前提で組む。
  */
-import { captureTemplates, buildCard, paintHeart, heartPaths } from './card-clone.js';
+import { captureTemplates, buildCard, paintHeart, heartPaths, setCardBookmark } from './card-clone.js';
 import { readSession, markSessionExpired } from './session.js';
 import { idsFromLinks } from './grid.js';
 import { pickVisiblePage } from './infinite-page.js';
@@ -494,6 +494,17 @@ export function attachInfiniteScroll(doc, options) {
 	}
 
 	/**
+	 * 複数枚の作品を並べるのに枚数バッジ付きの雛形がまだ無ければ、採り直す。
+	 * 張った時点では画像の読み込まれたカードが少なく、単枚の作品しか見つからないことがあるため。
+	 * @param {object[]} works これから並べる作品サマリ
+	 * @returns {void}
+	 */
+	function ensureMultiTemplate(works) {
+		if (templates.multi || !works.some((work) => Number(work?.pageCount) > 1)) return;
+		templates.multi = captureTemplates(ul, { computedStyle: deps.computedStyle })?.multi ?? null;
+	}
+
+	/**
 	 * 作品を並べる。既に並んでいる作品は飛ばし、組めなかった作品も飛ばす。
 	 * 組んだカードは DocumentFragment へ集め、ul への挿入を 1 回にまとめる。
 	 * (1 枚ずつ appendChild すると、pixiv 側の描き直しがそのたびに走る)
@@ -505,6 +516,7 @@ export function attachInfiniteScroll(doc, options) {
 	 *   added が 0 で skipped が works の数に満たなければ、組めなかった作品がある
 	 */
 	function render(works, page) {
+		ensureMultiTemplate(works);
 		const existing = existingWorkIds();
 		// href の表示言語の接頭辞は 1 ページの間は変わらないので、カードごとに読まない
 		const buildDeps = { loggedIn, localePrefix: currentLocalePrefix() };
@@ -790,9 +802,7 @@ export function attachInfiniteScroll(doc, options) {
 	 */
 	function restoreHeart(card, bookmarkId) {
 		try {
-			paintHeart(card, Boolean(bookmarkId));
-			if (bookmarkId) card.setAttribute(XV_BOOKMARK_ID_ATTR, bookmarkId);
-			else card.removeAttribute(XV_BOOKMARK_ID_ATTR);
+			setCardBookmark(card, bookmarkId);
 		} catch (error) {
 			warn('bookmark rollback failed', error);
 		}

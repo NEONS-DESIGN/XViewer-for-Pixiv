@@ -29,7 +29,7 @@ import { formatCount } from '../../common/format.js';
 import { warn } from '../../common/log.js';
 import { readSession, markSessionExpired } from '../session.js';
 import { el, btn } from './dom.js';
-import { isFocused } from './focus.js';
+import { holdFocus } from './focus.js';
 import { fetchUserProfile, patchUserProfile } from '../../pixiv/user.js';
 import { isOwnWork } from '../../pixiv/normalize.js';
 import { PIXIV_ERROR_KINDS } from '../../pixiv/errors.js';
@@ -55,7 +55,8 @@ export function countLabel(label, count, strings) {
  * @property {(userId: string, lang: string) => Promise<object>} [fetchUser] ユーザー情報の取得。既定は /ajax/user/{id}
  * @property {(userId: string, patch: object) => void} [patchUser] 覚えているユーザー情報の書き換え。既定は pixiv/user.js
  * @property {object} [actions] 更新系の差し替え。テストから通信させないために使う
- * @property {(userId: string) => void} [onFollowed] フォロー (解除ではない) が成功したら、フォローした作者の ID で呼ぶ
+ * @property {(userId: string, following: boolean) => void} [onFollowChange] フォローか解除が成功したら、作者の ID と今の状態で呼ぶ
+ * @property {(workId: string, bookmarkId: string|null, isPrivate: boolean) => void} [onBookmarkChange] ブックマークの追加か削除が成功したら呼ぶ。削除なら bookmarkId は null
  * @property {object} strings 文言のカタログ (src/i18n)
  */
 
@@ -226,15 +227,16 @@ export function createActionsBar(deps) {
 	}
 
 	/**
-	 * フォローが成功したことを依存へ知らせる。知らせる先の失敗はフォローの結果に影響させない。
-	 * @param {string} userId フォローした作者の ID
+	 * 更新が成功したことを依存へ知らせる。知らせる先の失敗は更新の結果に影響させない。
+	 * @param {Function|undefined} listener 知らせる先
+	 * @param {...unknown} args 渡す値
 	 * @returns {void}
 	 */
-	function notifyFollowed(userId) {
+	function notify(listener, ...args) {
 		try {
-			deps.onFollowed?.(userId);
+			listener?.(...args);
 		} catch (error) {
-			warn('follow notify failed', error);
+			warn('action notify failed', error);
 		}
 	}
 
@@ -248,8 +250,8 @@ export function createActionsBar(deps) {
 		let following = false;
 
 		const button = createButton('action action-follow', 'personAdd', strings.actionsBar.followLabel(false), async () => {
-			// disabled にするとブラウザがフォーカスを外すので、持っていたかを先に見る
-			const hadFocus = isFocused(doc, button);
+			// disabled にするとブラウザがフォーカスを外すので、先に控える
+			const focus = holdFocus(doc, button);
 			button.disabled = true;
 			const token = readSession(doc).csrfToken;
 			try {
@@ -260,7 +262,7 @@ export function createActionsBar(deps) {
 				// 画面ではなく共有の控えなので、待つ間に次の作品へ送られていても書く
 				patchUser(detail.userId, { isFollowed: next });
 				// フォローは済んでいるので、作品を送られていても知らせる
-				if (next) notifyFollowed(detail.userId);
+				notify(deps.onFollowChange, detail.userId, next);
 				if (disposed) return;
 				following = next;
 				applyFollowState(button, following);
@@ -270,8 +272,7 @@ export function createActionsBar(deps) {
 				announceFailure(strings.actionsBar.messages.FOLLOW_FAILED, error, 'follow failed');
 			} finally {
 				button.disabled = false;
-				// disabled のままの要素には focus() が効かないので、戻すのは有効に戻したあと
-				if (hadFocus && !disposed) button.focus();
+				if (!disposed) focus.restore();
 			}
 		});
 		button.disabled = true;
@@ -329,7 +330,7 @@ export function createActionsBar(deps) {
 
 			const likeButton = upgradeCount('count-like', 'like', async () => {
 				if (liked) return;
-				const hadFocus = isFocused(doc, likeButton);
+				const focus = holdFocus(doc, likeButton);
 				likeButton.disabled = true;
 				try {
 					// 戻り値は「送信前に既にいいね済みだったか」。(別タブで先に押していた等)
@@ -341,12 +342,13 @@ export function createActionsBar(deps) {
 					likeButton.classList.add('is-on');
 					describeCount(likeButton, strings.actionsBar.likeLabel(true), likeCount);
 					announce(alreadyLiked === true ? strings.actionsBar.messages.ALREADY_LIKED : strings.actionsBar.messages.LIKED);
-					// いいねのボタンは押せないまま残り、フォーカスを置けない。隣のブックマークへ移す
-					if (hadFocus && bookmarkButton && !bookmarkButton.disabled) bookmarkButton.focus();
+					// いいねのボタンは押せないまま残り、フォーカスを置けない。隣のブックマークへ移す。
+					// マウスで押した人は移さない。続けて押した Space が公開ブックマークになる
+					focus.moveTo(bookmarkButton);
 				} catch (error) {
 					if (disposed) return;
 					likeButton.disabled = false;
-					if (hadFocus) likeButton.focus();
+					focus.restore();
 					announceFailure(strings.actionsBar.messages.LIKE_FAILED, error, 'like failed');
 				}
 			});
@@ -358,7 +360,7 @@ export function createActionsBar(deps) {
 			}
 
 			const bookmarkButton = upgradeCount('count-bookmark', 'favorite', async (event) => {
-				const hadFocus = isFocused(doc, bookmarkButton);
+				const focus = holdFocus(doc, bookmarkButton);
 				bookmarkButton.disabled = true;
 				const wasBookmarked = Boolean(bookmarkId);
 				const token = readSession(doc).csrfToken;
@@ -366,6 +368,8 @@ export function createActionsBar(deps) {
 					if (wasBookmarked) {
 						// 削除は件数の反映が遅れるので、取り直さずに成功の応答で手元の件数を引く
 						await api.deleteBookmark(bookmarkId, token);
+						// 後ろのページの表示を直すためなので、作品を送られていても知らせる
+						notify(deps.onBookmarkChange, detail.id, null, false);
 						// 破棄済みのボタンを触らない。状態の書き換えも await の直後で止める
 						if (disposed) return;
 						bookmarkId = null;
@@ -377,6 +381,7 @@ export function createActionsBar(deps) {
 						// 非公開で入れたいときは Shift を押しながら
 						const isPrivate = event.shiftKey === true;
 						const added = await api.addBookmark(detail.id, isPrivate, token);
+						notify(deps.onBookmarkChange, detail.id, added, isPrivate);
 						if (disposed) return;
 						bookmarkId = added;
 						bookmarkCount += 1;
@@ -389,7 +394,7 @@ export function createActionsBar(deps) {
 					announceFailure(strings.actionsBar.messages.BOOKMARK_FAILED, error, 'bookmark failed');
 				} finally {
 					bookmarkButton.disabled = false;
-					if (hadFocus && !disposed) bookmarkButton.focus();
+					if (!disposed) focus.restore();
 				}
 			});
 			describeBookmark(bookmarkButton, bookmarkId, bookmarkCount);

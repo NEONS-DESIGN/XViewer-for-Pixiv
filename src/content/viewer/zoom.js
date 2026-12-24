@@ -202,7 +202,11 @@ export function createZoomLayer(deps) {
 		canvas.querySelector('.pane-error')?.remove();
 		const placeholder = url ? placeholderAt?.(index) ?? null : null;
 		const probe = placeholder && placeholder !== url ? createImage() : null;
-		if (probe) assignImageSrc(probe, url);
+		if (probe) {
+			// 画面に繋がない Image は低い優先度で始まる。待たれている画像なので上げておく
+			probe.fetchPriority = 'high';
+			assignImageSrc(probe, url);
+		}
 		if (probe && !(probe.complete && probe.naturalWidth > 0)) {
 			applySize(sizes?.[index] ?? null);
 			assignImageSrc(image, placeholder);

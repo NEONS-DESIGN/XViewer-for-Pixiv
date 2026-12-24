@@ -5,14 +5,15 @@
  * webpack の require と react-redux の store をページから探し出し、本体が人をフォローしたときと同じ thunk を dispatch する。
  * 本体の内部の名前に頼るので、見つからなければ黙って何もしない。例外は外へ出さない。
  */
-import { FIBER_SEARCH_LIMIT, PIXIV_RECOMMEND_MARKERS as MARKERS } from '../common/constants.js';
+import { PIXIV_RECOMMEND_MARKERS as MARKERS } from './markers.js';
+import { findStore } from './page-store.js';
 
 /** ユーザー ID として受け付ける形。 */
 const USER_ID_PATTERN = /^\d+$/;
 
 /**
  * @typedef {object} RecommendParts 欄を開くのに使う本体の部品
- * @property {{dispatch: (action: unknown) => unknown, getState: () => object}} store react-redux の store
+ * @property {import('./page-store.js').PageStore} store react-redux の store
  * @property {(userId: string) => unknown} open 欄を開く thunk を作る関数
  * @property {(userId: string) => unknown} replace 開いている欄の 1 人を差し替える thunk を作る関数
  */
@@ -66,30 +67,6 @@ function findThunks(req) {
 			else if (source.includes(MARKERS.REPLACE)) replace = value;
 		}
 		if (open && replace) return { open, replace };
-	}
-	return null;
-}
-
-/**
- * React の根から fiber を辿り、react-redux の Provider が持つ store を探す。
- * @param {object} win page world の window
- * @returns {RecommendParts['store']|null} 見つからなければ null
- */
-function findStore(win) {
-	const root = win.document?.getElementById(MARKERS.ROOT_ID);
-	if (!root) return null;
-	const key = Object.keys(root).find((name) => name.startsWith(MARKERS.FIBER_KEY_PREFIX));
-	if (!key) return null;
-	const stack = [root[key]];
-	let visited = 0;
-	while (stack.length > 0 && visited < FIBER_SEARCH_LIMIT) {
-		const fiber = stack.pop();
-		visited += 1;
-		if (!fiber) continue;
-		const store = fiber.memoizedProps?.store;
-		if (store && typeof store.dispatch === 'function' && typeof store.getState === 'function') return store;
-		if (fiber.sibling) stack.push(fiber.sibling);
-		if (fiber.child) stack.push(fiber.child);
 	}
 	return null;
 }

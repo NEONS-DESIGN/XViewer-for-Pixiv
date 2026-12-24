@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRouter, createEntryTracker, replaceUrlKeepingState } from '../../src/content/router.js';
-import { NAV_EVENTS } from '../../src/common/constants.js';
+import { NAV_EVENTS } from '../../src/common/page-events.js';
 
 /**
  * window の代わり。history と location の動きを記録する。

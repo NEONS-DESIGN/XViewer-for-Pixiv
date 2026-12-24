@@ -105,7 +105,8 @@ function setup(overrides = {}) {
 		fetchUser: overrides.fetchUser ?? (async () => ({ isFollowed: false })),
 		patchUser: overrides.patchUser ?? ((userId, patch) => { patched.push([userId, patch]); }),
 		actions: overrides.actions,
-		onFollowed: overrides.onFollowed,
+		onFollowChange: overrides.onFollowChange,
+		onBookmarkChange: overrides.onBookmarkChange,
 		strings: STRINGS,
 	});
 	return {
@@ -345,38 +346,38 @@ test('フォローの応答を待つ間に破棄されても、覚えている�
 	assert.equal(button.classList.contains('is-on'), false);
 });
 
-test('フォローが成功したら onFollowed に作者の ID を渡す', async () => {
+test('フォローが成功したら onFollowChange に作者の ID とフォロー中を渡す', async () => {
 	const followed = [];
 	const { followContainer, bar } = setup({
 		actions: { followUser: async () => {}, unfollowUser: async () => {} },
-		onFollowed: (userId) => { followed.push(userId); },
+		onFollowChange: (userId, following) => { followed.push([userId, following]); },
 	});
 	bar.render(DETAIL);
 	await settle();
 	await followContainer.children[0].dispatch('click');
-	assert.deepEqual(followed, ['54734418']);
+	assert.deepEqual(followed, [['54734418', true]]);
 	bar.dispose();
 });
 
-test('フォロー解除では onFollowed を呼ばない', async () => {
+test('フォロー解除が成功したら onFollowChange に作者の ID と解除を渡す', async () => {
 	const followed = [];
 	const { followContainer, bar } = setup({
 		fetchUser: async () => ({ isFollowed: true }),
 		actions: { followUser: async () => {}, unfollowUser: async () => {} },
-		onFollowed: (userId) => { followed.push(userId); },
+		onFollowChange: (userId, following) => { followed.push([userId, following]); },
 	});
 	bar.render(DETAIL);
 	await settle();
 	await followContainer.children[0].dispatch('click');
-	assert.deepEqual(followed, []);
+	assert.deepEqual(followed, [['54734418', false]]);
 	bar.dispose();
 });
 
-test('フォローに失敗したら onFollowed を呼ばない', async () => {
+test('フォローに失敗したら onFollowChange を呼ばない', async () => {
 	const followed = [];
 	const { followContainer, bar } = setup({
 		actions: { followUser: async () => { throw new Error('500'); } },
-		onFollowed: (userId) => { followed.push(userId); },
+		onFollowChange: (userId, following) => { followed.push([userId, following]); },
 	});
 	bar.render(DETAIL);
 	await settle();
@@ -385,13 +386,13 @@ test('フォローに失敗したら onFollowed を呼ばない', async () => {
 	bar.dispose();
 });
 
-test('フォローの応答を待つ間に破棄されても onFollowed は呼ぶ', async () => {
+test('フォローの応答を待つ間に破棄されても onFollowChange は呼ぶ', async () => {
 	// フォロー自体は済んでいるので、本体と同じくおすすめを出す
 	let finish;
 	const followed = [];
 	const { followContainer, bar } = setup({
 		actions: { followUser: () => new Promise((resolve) => { finish = resolve; }) },
-		onFollowed: (userId) => { followed.push(userId); },
+		onFollowChange: (userId, following) => { followed.push([userId, following]); },
 	});
 	bar.render(DETAIL);
 	await settle();
@@ -399,13 +400,13 @@ test('フォローの応答を待つ間に破棄されても onFollowed は呼�
 	bar.dispose();
 	finish();
 	await clicking;
-	assert.deepEqual(followed, ['54734418']);
+	assert.deepEqual(followed, [['54734418', true]]);
 });
 
-test('onFollowed が投げてもボタンはフォロー中になる', async () => {
+test('onFollowChange が投げてもボタンはフォロー中になる', async () => {
 	const { followContainer, bar } = setup({
 		actions: { followUser: async () => {} },
-		onFollowed: () => { throw new Error('bridge failed'); },
+		onFollowChange: () => { throw new Error('bridge failed'); },
 	});
 	bar.render(DETAIL);
 	await settle();
@@ -413,6 +414,47 @@ test('onFollowed が投げてもボタンはフォロー中になる', async () 
 	await button.dispatch('click');
 	assert.equal(button.title, 'フォロー中');
 	assert.equal(button.classList.contains('is-on'), true);
+	bar.dispose();
+});
+
+test('ブックマークの追加と削除が成功したら onBookmarkChange へ渡す', async () => {
+	const changes = [];
+	const { bar, bookmark } = setup({
+		actions: { addBookmark: async () => '777', deleteBookmark: async () => {} },
+		onBookmarkChange: (...args) => { changes.push(args); },
+	});
+	bar.render(DETAIL);
+	await bookmark().dispatch('click', { shiftKey: true });
+	await bookmark().dispatch('click', { shiftKey: false });
+	assert.deepEqual(changes, [[DETAIL.id, '777', true], [DETAIL.id, null, false]]);
+	bar.dispose();
+});
+
+test('ブックマークの応答を待つ間に破棄されても onBookmarkChange は呼ぶ', async () => {
+	// 後ろのページの表示を直すためなので、作品を送られたかどうかに関わらない
+	let finish;
+	const changes = [];
+	const { bar, bookmark } = setup({
+		actions: { addBookmark: () => new Promise((resolve) => { finish = resolve; }) },
+		onBookmarkChange: (...args) => { changes.push(args); },
+	});
+	bar.render(DETAIL);
+	const clicking = bookmark().dispatch('click', { shiftKey: false });
+	bar.dispose();
+	finish('777');
+	await clicking;
+	assert.deepEqual(changes, [[DETAIL.id, '777', false]]);
+});
+
+test('ブックマークに失敗したら onBookmarkChange を呼ばない', async () => {
+	const changes = [];
+	const { bar, bookmark } = setup({
+		actions: { addBookmark: async () => { throw new Error('500'); } },
+		onBookmarkChange: (...args) => { changes.push(args); },
+	});
+	bar.render(DETAIL);
+	await bookmark().dispatch('click', { shiftKey: false });
+	assert.deepEqual(changes, []);
 	bar.dispose();
 });
 
@@ -487,11 +529,60 @@ test('いいねできたら、押せなくなったボタンの代わりにブ�
 	// いいねは取り消せないので押せないまま残る。disabled の要素にはフォーカスを置けない
 	const { bar, like, bookmark } = setup({ actions: { likeIllust: async () => {} } });
 	bar.render(DETAIL);
-	like().focus();
+	like().focus({ focusVisible: true });
 	await like().dispatch('click');
 	assert.equal(like().disabled, true);
 	assert.equal(bookmark().focused, true);
 	bar.dispose();
+});
+
+test('いいねをマウスで押したときは、ブックマークへフォーカスを移さない', async () => {
+	// マウスで押したボタンにもフォーカスは当たる。移すと、続けて押した Space が公開ブックマークになる
+	const { bar, like, bookmark } = setup({ actions: { likeIllust: async () => {} } });
+	bar.render(DETAIL);
+	await like().press();
+	assert.equal(like().disabled, true);
+	assert.equal(bookmark().focused, false);
+	bar.dispose();
+});
+
+/**
+ * 3 つのボタンのどれかを押し、応答を待つ間に別の入力欄へフォーカスを移してから応答を返す。
+ * @param {(parts: object) => object} pick 押すボタンを選ぶ
+ * @param {boolean} fail 応答を失敗にするか
+ * @returns {Promise<object>} フォーカスを移した先の入力欄
+ */
+async function moveFocusWhileWaiting(pick, fail) {
+	const gate = Promise.withResolvers();
+	const wait = () => gate.promise;
+	const parts = setup({ actions: { likeIllust: wait, addBookmark: wait, followUser: wait } });
+	// 本物と同じく 1 つの木に入れる。フォーカスは木ごとに 1 つ
+	const root = fakeElement('div');
+	const input = fakeElement('textarea');
+	root.append(parts.container, parts.followContainer, input);
+	parts.bar.render(DETAIL);
+	await settle();
+	const button = pick(parts);
+	button.focus({ focusVisible: true });
+	const done = button.dispatch('click', {});
+	input.focus();
+	if (fail) gate.reject(new Error('500'));
+	else gate.resolve('1');
+	await done;
+	assert.equal(button.focused, false);
+	parts.bar.dispose();
+	return input;
+}
+
+test('応答を待つ間に別の場所へ移したフォーカスは奪い返さない', async () => {
+	// 奪い返すと、コメントの続きに打った空白がボタンを押してしまう
+	const picks = [(parts) => parts.followContainer.children[0], (parts) => parts.like(), (parts) => parts.bookmark()];
+	for (const pick of picks) {
+		for (const fail of [false, true]) {
+			const input = await moveFocusWhileWaiting(pick, fail);
+			assert.equal(input.focused, true);
+		}
+	}
 });
 
 test('既にいいね済みだったと返ってきたら件数を増やさない', async () => {

@@ -10,7 +10,7 @@ import {
 	pageKey,
 } from './page.js';
 import { createRouter, createEntryTracker } from './router.js';
-import { attachGridListener, collectWorkIds, collectGroupIds } from './grid.js';
+import { attachGridListener, collectWorkIds, collectGroupIds, findThumbnailUrl } from './grid.js';
 import { attachTabSkip } from './tab-skip.js';
 import { ensureFocusStyle } from './grid-focus.js';
 import { attachPickupHider } from './pickup.js';
@@ -22,13 +22,13 @@ import { loadSettings, watchSettings } from '../common/storage.js';
 import { info } from '../common/log.js';
 import { runWhenIdle } from '../common/idle.js';
 import {
-	NAV_EVENTS,
 	LOCATION_CHECK_DELAY_MS,
 	INFINITE_SCROLL,
 	SESSION_WARMUP_TIMEOUT_MS,
 	PAGE_KINDS,
 	GRID_TAB_SKIP,
 } from '../common/constants.js';
+import { NAV_EVENTS } from '../common/page-events.js';
 import { readPageLanguage, uiLanguage } from '../common/language.js';
 import { rememberPageLanguage } from '../common/language-store.js';
 import { createStrings } from '../i18n/index.js';
@@ -74,6 +74,8 @@ let activeKind = null;
  * @type {string[]|null}
  */
 let lastOpenedIds = null;
+/** 最後に作品を開いたときに見ていた一覧のパス。まだ開いていなければ null */
+let openedFromPath = null;
 /** @type {{dispose: () => void}|null} 遷移監視の購読。設定でオフにしたら外す */
 let navigationWatch = null;
 /** MutationObserver 経路で前回見たパス。変わっていなければ何もしない */
@@ -98,7 +100,7 @@ const infinite = createInfiniteController({
 /**
  * 作品が開かれたときの処理。
  * @param {string} workId 作品 ID
- * @param {{link?: Element, startPage?: number}} [opened] 押されたリンクと、リンクが指すページ (0 始まり)
+ * @param {Partial<import('./grid.js').OpenedFrom>} [opened] 押されたリンクから読めたこと
  * @returns {void}
  */
 function handleOpen(workId, opened = {}) {
@@ -109,8 +111,12 @@ function handleOpen(workId, opened = {}) {
 		? collectWorkIds(document, location.origin)
 		: collectGroupIds(opened.link, location.origin);
 	lastOpenedIds = ids;
+	openedFromPath = location.pathname;
 	router.open(workId);
-	void viewer.open(workId, createSequence(ids), { startPage: opened.startPage ?? 0 });
+	void viewer.open(workId, createSequence(ids), {
+		startPage: opened.startPage ?? 0,
+		thumbnailUrl: opened.thumbnailUrl ?? null,
+	});
 }
 
 /**
@@ -197,6 +203,7 @@ function apply() {
 		onRequestClose: () => router.close(),
 		// 作品を切り替えたら URL だけ差し替える。履歴は積まない
 		onNavigate: (workId) => router.replace(workId),
+		thumbnailOf: (workId) => findThumbnailUrl(document, workId),
 		// その人自身の作品グリッドでだけ広げる。
 		// ブックマークやフォロー中に並んでいるのは他人の作品なので、
 		// 「この作者の全作品」へ広げると画面と無関係な作品へ飛んでしまう。
@@ -205,8 +212,8 @@ function apply() {
 		extendSequence: (current) => extendWithAllWorks(current, currentPage.userId, currentPage.category, strings.lang),
 	});
 	gridListener = attachGridListener(document, handleOpen, {
-		// 押し始めの時点で作品詳細の取得を進める。離した先が同じ作品なら通信を待たずに描ける
-		onPress: (id) => viewer?.prefetchOnPress(id),
+		// 押し始めの時点で作品詳細と 1 枚目の取得を進める。離した先が同じ作品なら通信を待たずに描ける
+		onPress: (id, opened) => viewer?.prefetchOnPress(id, opened),
 		onPressCancel: () => viewer?.cancelPressPrefetch(),
 	});
 	syncFocusStyle();
@@ -260,7 +267,9 @@ function syncTabSkip() {
  * @returns {void}
  */
 function syncFocusStyle() {
-	const wanted = activeKey !== null || tabSkip !== null;
+	// モーダルを開いている間に Tab 移動を切ると、張ったまま何も外さない状態で残る。それは使っていないものとして扱う
+	const tabSkipActive = tabSkip !== null && settings?.gridTabSkip !== GRID_TAB_SKIP.NONE;
+	const wanted = activeKey !== null || tabSkipActive;
 	if (wanted && !focusStyle) focusStyle = ensureFocusStyle(document);
 	if (!wanted && focusStyle) {
 		focusStyle.dispose();
@@ -329,6 +338,17 @@ function handleLocationChange(options = {}) {
 }
 
 /**
+ * ビュワーを開いている間に pixiv 本体が別のページへ遷移し終えたら、ビュワーを閉じて本体に任せる。
+ * 本体は遷移先のデータを待ってから URL を変えるので、待つ間に作品を開かれると、
+ * 後ろの一覧と URL だけが先に変わってビュワーが取り残される。
+ * @returns {void}
+ */
+function closeStaleViewer() {
+	if (!viewer?.isOpen() || isViewingOwnWork()) return;
+	if (openedFromPath !== null && location.pathname !== openedFromPath) viewer.close();
+}
+
+/**
  * SPA の遷移を監視し始める。
  *
  * pixiv は History API でページを切り替える。history のフックは page world の
@@ -344,6 +364,7 @@ function startNavigationWatch() {
 	observedPath = location.pathname;
 	const onNavigate = () => {
 		observedPath = location.pathname;
+		closeStaleViewer();
 		// pixiv の pushState / replaceState の中で同期に届く。グリッドへの追従
 		// (Tab 移動の全走査、雛形の採取と sentinel の挿入) は React の描画が済むのを待ってから行う
 		handleLocationChange({ deferGrid: true });
@@ -429,6 +450,9 @@ async function boot() {
 	if (needsNavigationWatch()) {
 		startNavigationWatch();
 		if (settings.enabled) apply();
+	} else {
+		// 注入側は設定を読めないので、読み込まれた時点で必ずフックしている。どの機能も使わないなら外す
+		window.dispatchEvent(new CustomEvent(NAV_EVENTS.UNHOOK));
 	}
 	// 最初に作品を開いたときの解析を先に済ませておく。失敗しても開くときに読み直す
 	if (settings.enabled) runWhenIdle(() => { try { readSession(document); } catch { /* 開くときに読み直す */ } }, { timeoutMs: SESSION_WARMUP_TIMEOUT_MS });

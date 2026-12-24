@@ -1,13 +1,13 @@
 /**
  * 無限スクロールを今の URL と設定に合わせるときの判断。
  *
- * main.js の syncInfinite() は DOM と履歴を触るが、「張り直すのか / そのままか /
+ * infinite-controller.js の syncOnce() は DOM と履歴を触るが、「張り直すのか / そのままか /
  * 基準ページはいくつか」の判断はここに閉じ込めて純粋関数にする。
  * URL の `?p=` / グリッドの実内容 / 拡張の記憶 の 3 つを常に一致させるのが芯。
  */
 import { INFINITE_SCROLL } from '../common/constants.js';
 
-/** syncInfinite() が取る行動。 */
+/** syncOnce() が取る行動。 */
 export const SYNC_ACTIONS = Object.freeze({
 	/** 張ったものを撤去し、張らない (対象外のページ / 設定がオフ) */
 	DETACH: 'detach',

@@ -11,6 +11,7 @@ import {
 	userProfileIllustsUrl,
 	userUrl,
 	safeCdnUrl,
+	regularUrlFromThumbnail,
 	emojiUrl,
 	stampUrl,
 	ACTION_URLS,
@@ -186,4 +187,32 @@ test('ページのパスは表示言語の接頭辞を付けられる', () => {
 	assert.equal(userPath('54734418', '/en'), '/en/users/54734418');
 	assert.equal(tagWorksPath('オリジナル'), '/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/artworks');
 	assert.equal(tagWorksPath('オリジナル', '/en'), '/en/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/artworks');
+});
+
+test('サムネイルの URL から同じページの標準画質の URL を組む', () => {
+	const base = 'https://i.pximg.net';
+	const path = 'img/2026/09/10/12/34/56';
+	const expected = `${base}/img-master/${path}/123_p0_master1200.jpg`;
+	assert.equal(regularUrlFromThumbnail(`${base}/c/250x250_80_a2/img-master/${path}/123_p0_square1200.jpg`, '123'), expected);
+	assert.equal(regularUrlFromThumbnail(`${base}/c/540x540_70/img-master/${path}/123_p0_master1200.jpg`, '123'), expected);
+	// 投稿者が切り抜きを選んだ作品
+	assert.equal(regularUrlFromThumbnail(`${base}/c/250x250_80_a2/custom-thumb/${path}/123_p0_custom1200.jpg`, '123'), expected);
+	// うごイラは _p0 が付かず、作品によっては ID の後ろにハッシュが付く
+	assert.equal(regularUrlFromThumbnail(`${base}/c/250x250_80_a2/img-master/${path}/123_square1200.jpg`, '123'), `${base}/img-master/${path}/123_master1200.jpg`);
+	// フィードの 2 枚目以降のサムネイルは、そのページの URL になる
+	assert.equal(regularUrlFromThumbnail(`${base}/c/540x540_70/img-master/${path}/123_p2_master1200.jpg`, '123'), `${base}/img-master/${path}/123_p2_master1200.jpg`);
+	assert.equal(regularUrlFromThumbnail(`${base}/c/250x250_80_a2/img-master/${path}/123-0a1b2c_p0_square1200.jpg`, '123'), `${base}/img-master/${path}/123-0a1b2c_p0_master1200.jpg`);
+});
+
+test('作品のサムネイルと読めない URL からは組まない', () => {
+	const path = 'img-master/img/2026/09/10/12/34/56';
+	for (const url of [
+		null, undefined, '',
+		'https://s.pximg.net/common/images/limit_r18_360.png',
+		'https://i.pximg.net/user-profile/img/2026/09/10/12/34/56/123_0a1b_50.jpg',
+		`https://example.com/c/250x250_80_a2/${path}/123_p0_square1200.jpg`,
+		`https://i.pximg.net/c/250x250_80_a2/${path}/999_p0_square1200.jpg`,
+	]) {
+		assert.equal(regularUrlFromThumbnail(url, '123'), null, String(url));
+	}
 });

@@ -157,6 +157,8 @@ function setup(options = {}) {
 		setTimeout: timers.setTimeout,
 		clearTimeout: timers.clearTimeout,
 		createImage: options.createImage,
+		pageSync: options.pageSync,
+		thumbnailOf: options.thumbnailOf,
 		saveSetting: options.saveSetting ?? (async () => true),
 	});
 	const shadow = () => doc.body.children[0]?.shadowRoot ?? null;
@@ -881,6 +883,136 @@ function holdingFetch(holdId) {
 		},
 	};
 }
+
+/** 作品 1 のサムネイルと、そこから組める 1 枚目の URL。 */
+const THUMBNAIL_URL = 'https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/09/10/00/00/00/1_p0_square1200.jpg';
+const THUMBNAIL_REGULAR_URL = 'https://i.pximg.net/img-master/img/2026/09/10/00/00/00/1_p0_master1200.jpg';
+
+test('押し始めた時点で、詳細の応答を待たずに 1 枚目を高い優先度で読み始める', () => {
+	const { createImage, images } = imageRecorder();
+	const { viewer, fetched } = setup({ createImage, getJsonImpl: undefined });
+	viewer.prefetchOnPress('1', { thumbnailUrl: THUMBNAIL_URL });
+	assert.deepEqual(fetched, ['/ajax/illust/1?lang=ja']);
+	assert.deepEqual(images.map((image) => [image.src, image.fetchPriority]), [[THUMBNAIL_REGULAR_URL, 'high']]);
+});
+
+test('押し始めずに開いたときも、詳細の応答を待たずに 1 枚目を読み始める', () => {
+	// キーボードの Enter とタッチは押し始めの合図が無い
+	const { createImage, images } = imageRecorder();
+	const { viewer } = setup({ createImage, getJsonImpl: () => new Promise(() => {}) });
+	void viewer.open('1', undefined, { thumbnailUrl: THUMBNAIL_URL });
+	assert.deepEqual(images.map((image) => image.src), [THUMBNAIL_REGULAR_URL]);
+	viewer.close();
+	assert.equal(images[0].src, '');
+});
+
+test('押し始めた作品をそのまま開いたら、読みかけの 1 枚目を入れ直さない', () => {
+	let assigned = 0;
+	const image = { fetchPriority: 'auto', set src(value) { assigned += 1; } };
+	const { viewer } = setup({ createImage: () => image, getJsonImpl: () => new Promise(() => {}) });
+	viewer.prefetchOnPress('1', { thumbnailUrl: THUMBNAIL_URL });
+	void viewer.open('1', undefined, { thumbnailUrl: THUMBNAIL_URL });
+	assert.equal(assigned, 1);
+});
+
+test('押し始めを取り消したときと別の作品を開いたときは、読みかけの 1 枚目を止める', () => {
+	const { createImage, images } = imageRecorder();
+	const { viewer } = setup({ createImage, getJsonImpl: () => new Promise(() => {}) });
+	viewer.prefetchOnPress('1', { thumbnailUrl: THUMBNAIL_URL });
+	viewer.cancelPressPrefetch();
+	assert.equal(images[0].src, '');
+	viewer.prefetchOnPress('1', { thumbnailUrl: THUMBNAIL_URL });
+	assert.equal(images[0].src, THUMBNAIL_REGULAR_URL);
+	void viewer.open('2');
+	assert.equal(images[0].src, '');
+});
+
+test('上下キーで送った先も、後ろの一覧のサムネイルから読み始める', async () => {
+	const { createImage, images } = imageRecorder();
+	const { viewer, doc } = setup({
+		createImage,
+		getJsonImpl: (url) => (idOf(url) === '2' ? Promise.resolve(rawDetail('2')) : new Promise(() => {})),
+		thumbnailOf: (id) => (id === '1' ? THUMBNAIL_URL : null),
+	});
+	await viewer.open('2', fakeSequence(['2', '1']));
+	assert.equal(images.length, 0);
+	await doc.dispatch('keydown', nextWorkKey());
+	assert.deepEqual(images.map((image) => image.src), [THUMBNAIL_REGULAR_URL]);
+	viewer.close();
+});
+
+test('2 枚目以降から開くときは、/pages を詳細と並べて取る', () => {
+	const { viewer, fetched } = setup({ createImage: imageRecorder().createImage });
+	viewer.prefetchOnPress('901', { startPage: 2 });
+	assert.equal(fetched[0], '/ajax/illust/901?lang=ja');
+	return flush().then(() => {
+		assert.deepEqual(fetched, ['/ajax/illust/901?lang=ja', '/ajax/illust/901/pages?lang=ja']);
+	});
+});
+
+test('背後の inert は、フォーカスをダイアログへ移した後に付ける', () => {
+	const { viewer, doc } = setup({ getJsonImpl: () => new Promise(() => {}) });
+	const order = [];
+	const behind = doc.createElement('div');
+	doc.body.appendChild(behind);
+	const setAttribute = behind.setAttribute;
+	behind.setAttribute = (name, ...rest) => { if (name === 'inert') order.push('inert'); return setAttribute.call(behind, name, ...rest); };
+	const createElement = doc.createElement;
+	doc.createElement = (tag) => {
+		const element = createElement(tag);
+		const focus = element.focus;
+		element.focus = (...args) => { order.push('focus'); return focus?.apply(element, args); };
+		return element;
+	};
+	void viewer.open('1');
+	assert.deepEqual(order, ['focus', 'inert']);
+	viewer.close();
+});
+
+test('見られない作品と分かったら、読みかけの 1 枚目を止める', async () => {
+	const { createImage, images } = imageRecorder();
+	const { viewer } = setup({ createImage, getJsonImpl: async () => rawDetail('1', { xRestrict: 1 }) });
+	const opening = viewer.open('1', undefined, { thumbnailUrl: THUMBNAIL_URL });
+	assert.equal(images[0].src, THUMBNAIL_REGULAR_URL);
+	await opening;
+	assert.equal(images[0].src, '');
+	viewer.close();
+});
+
+test('原寸を出す設定では、サムネイルから 1 枚目を読み始めない', () => {
+	const { createImage, images } = imageRecorder();
+	const { viewer } = setup({ settings: settings({ imageQuality: 'original' }), createImage });
+	viewer.prefetchOnPress('1', { thumbnailUrl: THUMBNAIL_URL });
+	assert.equal(images.length, 0);
+});
+
+test('フォローとブックマークの成功を、後回しにしてページ側へ写す', async () => {
+	const synced = [];
+	const timers = [];
+	const { viewer, shadow } = setup({
+		settings: settings({ showSidebar: true }),
+		nextData: buildNextData({ token: 'csrf-token' }),
+		pageSync: { follow: (...args) => { synced.push(['follow', ...args]); }, bookmark: (...args) => { synced.push(['bookmark', ...args]); } },
+		fetchUser: async () => ({ isFollowed: false }),
+		setTimeout: (fn) => { timers.push(fn); return timers.length; },
+		clearTimeout: () => {},
+	});
+	const originalFetch = globalThis.fetch;
+	globalThis.fetch = async (url) => new Response(String(url).includes('bookmark_add.php') ? '[]' : '{"error":false,"body":{"last_bookmark_id":"777"}}', { headers: { 'content-type': 'application/json' } });
+	try {
+		await viewer.open('1');
+		await flush();
+		timers.length = 0;
+		await find(shadow(), '.action-follow').dispatch('click');
+		await find(shadow(), '.count-bookmark').dispatch('click', { shiftKey: false });
+		assert.deepEqual(synced, []);
+		for (const fn of timers.splice(0)) fn();
+		assert.deepEqual(synced, [['follow', '54734418', true], ['bookmark', '1', '777', false]]);
+	} finally {
+		globalThis.fetch = originalFetch;
+		viewer.close();
+	}
+});
 
 test('prefetchNeighbor が false なら隣を温めない', async () => {
 	const { createImage, images } = imageRecorder();

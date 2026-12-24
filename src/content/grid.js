@@ -26,6 +26,12 @@ const GRID_CARD_LINK_SELECTOR = ARTWORK_LINK_SELECTORS
 	.map((link) => `${CARD_SELECTOR} ${link}:not(${NON_GRID_CONTAINER_SELECTOR} ${link})`)
 	.join(',');
 
+/** 作品 ID の形。セレクタへ埋め込む前に確かめる。 */
+const WORK_ID_PATTERN = /^\d+$/;
+
+/** カードの中のサムネイル。作品リンクの中の画像だけを指す。 */
+const CARD_THUMBNAIL_SELECTOR = ARTWORK_LINK_SELECTORS.map((link) => `${link} img`).join(',');
+
 /** Node.DOCUMENT_NODE。collectWorkIds が document を渡されたかを見る */
 const DOCUMENT_NODE_TYPE = 9;
 
@@ -150,6 +156,23 @@ export function collectWorkIds(root, origin) {
 }
 
 /**
+ * @typedef {object} OpenedFrom 押された作品リンクから読めること
+ * @property {Element} link 押されたリンク
+ * @property {number} startPage リンクが指すページ (#n。0 始まり)
+ * @property {string|null} thumbnailUrl カードに出ているサムネイルの URL
+ */
+
+/**
+ * 押された作品リンクから、開くのに使う情報を読む。
+ * @param {Element} link 押された作品リンク
+ * @param {string} origin 相対 URL を解決するための基準
+ * @returns {OpenedFrom}
+ */
+function openedFrom(link, origin) {
+	return { link, startPage: startPageFromLink(link.getAttribute('href'), origin), thumbnailUrl: thumbnailUrlOf(link) };
+}
+
+/**
  * 作品を開く操作として拾ってよい押し方か。拾えるなら作品 ID と押されたリンクを返す。
  * 修飾キー付きの操作と中クリックは拾わない。(新しいタブで開きたい操作を邪魔しないため)
  * 拾うのは作品カードのリンクだけ。カード (li) の中か、カードの計測用ラベル (CARD_LINK_SELECTOR) を持つもの。
@@ -169,15 +192,37 @@ function openableLink(event, origin) {
 }
 
 /**
+ * 押された作品リンクのカードに出ているサムネイルの URL を返す。
+ * タイトルのリンクには画像が無いので、カード (li) の中の作品リンクの画像を見る。(作者のアイコンを拾わない)
+ * @param {Element} link 押された作品リンク
+ * @returns {string|null} 画像の URL。まだ読み込まれていない・見つからないなら null
+ */
+export function thumbnailUrlOf(link) {
+	const image = link.querySelector?.('img')
+		?? link.closest?.(CARD_SELECTOR)?.querySelector?.(CARD_THUMBNAIL_SELECTOR);
+	return image?.getAttribute?.('src') || null;
+}
+
+/**
+ * ページに出ている作品のサムネイルの URL を、作品 ID から引く。
+ * @param {ParentNode} root 探す範囲
+ * @param {string} workId 作品 ID
+ * @returns {string|null} 画像の URL。カードが無い・画像がまだ読み込まれていないなら null
+ */
+export function findThumbnailUrl(root, workId) {
+	if (!WORK_ID_PATTERN.test(workId)) return null;
+	return root.querySelector(`a[href$="/artworks/${workId}"] img`)?.getAttribute('src') || null;
+}
+
+/**
  * グリッドのクリックを購読する。
  * `deps.onPress` を渡すと、押し始めた時点 (pointerdown) でも同じ条件で `onPress` を呼ぶ。(マウスとペンだけ。タッチは呼ばない)
  * 先読みの開始に使うためのもので、click とは別に働く (preventDefault はしない)。
  * 押し始めたあと選択やドラッグで取り消されたときは `pointercancel` / `dragstart` で
  * `deps.onPressCancel` を呼ぶ。
  * @param {Document} doc 対象のドキュメント
- * @param {(workId: string, opened: {link: Element, startPage: number}) => void} onOpen 作品リンクが押されたときに呼ばれる。
- *   押されたリンクと、リンクが指すページ (#n。0 始まり) も渡す
- * @param {{origin?: string, onPress?: (workId: string) => void, onPressCancel?: () => void}} [deps] テスト用の依存と押し始めの合図
+ * @param {(workId: string, opened: OpenedFrom) => void} onOpen 作品リンクが押されたときに呼ばれる
+ * @param {{origin?: string, onPress?: (workId: string, opened: OpenedFrom) => void, onPressCancel?: () => void}} [deps] テスト用の依存と押し始めの合図
  * @returns {{dispose: () => void}} 購読の解除
  */
 export function attachGridListener(doc, onOpen, deps = {}) {
@@ -193,7 +238,7 @@ export function attachGridListener(doc, onOpen, deps = {}) {
 		if (!opened) return;
 		event.preventDefault();
 		event.stopPropagation();
-		onOpen(opened.workId, { link: opened.link, startPage: startPageFromLink(opened.link.getAttribute('href'), origin) });
+		onOpen(opened.workId, openedFrom(opened.link, origin));
 	};
 
 	// capture 段階で拾い、pixiv 本体のハンドラより先に止める
@@ -215,7 +260,7 @@ export function attachGridListener(doc, onOpen, deps = {}) {
 		pressListener = (event) => {
 			if (event.pointerType === PRESS_IGNORED_POINTER_TYPE) return;
 			const opened = openableLink(event, origin);
-			if (opened) deps.onPress(opened.workId);
+			if (opened) deps.onPress(opened.workId, openedFrom(opened.link, origin));
 		};
 		/**
 		 * 押し始めが選択やドラッグで取り消されたことを onPressCancel へ伝える。

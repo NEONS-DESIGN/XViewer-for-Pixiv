@@ -5,6 +5,7 @@ import {
 	INFINITE_SCROLL, XV_CARD_ATTR, XV_BOOKMARK_ID_ATTR, SENTINEL_ATTR,
 	BOOKMARK_BUTTON_SELECTOR, BOOKMARKED_FILL, PAGER_SELECTOR,
 } from '../../src/common/constants.js';
+import { findBadge } from '../../src/content/card-clone.js';
 import { clearSessionCache } from '../../src/content/session.js';
 import { PIXIV_ERROR_KINDS } from '../../src/pixiv/errors.js';
 import { buildNextData } from '../helpers/pixiv.js';
@@ -1594,4 +1595,16 @@ test('currentPage は今見えているページを返す', async () => {
 	assert.equal(handle.currentPage(), 3);
 	scrollTo(0);
 	assert.equal(handle.currentPage(), 1);
+});
+
+test('張った時点で単枚のカードしか読み込まれていなくても、後から複数枚の雛形を採り直す', async () => {
+	const { ul, observer } = setup({
+		cards: [makeCard({ id: '1' }), makeCard({ id: '2', pages: 4, loaded: false })],
+		source: sourceOf(async () => [{ ...singleWork('7'), pageCount: 5 }]).source,
+	});
+	// 下へ送る間に、本体が 2 件目の画像を読み込む
+	ul.children[1] = makeCard({ id: '2', pages: 4 });
+	observer.trigger();
+	await tick();
+	assert.equal(findBadge(addedCard(ul, '7'))?.textContent, '5');
 });

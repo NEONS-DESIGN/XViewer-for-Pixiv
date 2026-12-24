@@ -78,6 +78,18 @@ export function paintHeart(card, bookmarked) {
 }
 
 /**
+ * 継ぎ足したカードのハートの色と、取り消しに使うブックマーク ID を揃えて書く。
+ * @param {object} card カード (li)
+ * @param {string|number|null} bookmarkId ブックマーク ID。未ブックマークなら null
+ * @returns {void}
+ */
+export function setCardBookmark(card, bookmarkId) {
+	paintHeart(card, Boolean(bookmarkId));
+	if (bookmarkId) card.setAttribute(XV_BOOKMARK_ID_ATTR, String(bookmarkId));
+	else card.removeAttribute(XV_BOOKMARK_ID_ATTR);
+}
+
+/**
  * カードが複数枚バッジを持つか。
  * バッジはサムネリンクのオーバーレイ層にだけ現れる数字。
  * @param {object} card カード (li)
@@ -255,8 +267,7 @@ export function buildCard(templates, work, deps) {
 		if (!deps.loggedIn) heartBox?.remove();
 		else if (heartBox && work.bookmarkData) {
 			// 未ブックマークのときは何も書かない。雛形は未ブックマークのカードなので本体の CSS がそのまま効く
-			paintHeart(card, true);
-			card.setAttribute(XV_BOOKMARK_ID_ATTR, String(work.bookmarkData.id));
+			setCardBookmark(card, work.bookmarkData.id);
 		}
 
 		card.setAttribute(XV_CARD_ATTR, String(work.id));

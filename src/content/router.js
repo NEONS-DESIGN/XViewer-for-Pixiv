@@ -13,7 +13,7 @@
  */
 import { parseArtworkPath } from './page.js';
 import { currentLocalePrefix } from '../common/locale.js';
-import { NAV_EVENTS } from '../common/constants.js';
+import { NAV_EVENTS } from '../common/page-events.js';
 import { artworkPath } from '../pixiv/endpoints.js';
 
 /** 自分が積んだ履歴だと分かるようにする目印。 */

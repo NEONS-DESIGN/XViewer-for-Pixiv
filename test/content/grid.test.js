@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workIdFromLink, collectWorkIds, attachGridListener, collectGroupIds, startPageFromLink, findGridList, idsFromLinks } from '../../src/content/grid.js';
+import { workIdFromLink, collectWorkIds, attachGridListener, collectGroupIds, startPageFromLink, findGridList, idsFromLinks, thumbnailUrlOf } from '../../src/content/grid.js';
 import { CARD_SELECTOR, CARD_LINK_SELECTOR } from '../../src/common/constants.js';
 import { el, makeCard, makeGrid } from '../helpers/card.js';
 
@@ -434,4 +434,24 @@ test('idsFromLinks は作品 ID を DOM 順に重複なく集め、作品リン�
 		.map((href) => ({ getAttribute: () => href }));
 	assert.deepEqual(idsFromLinks(links, ORIGIN), ['3', '2', '1']);
 	assert.deepEqual(idsFromLinks([], ORIGIN), []);
+});
+
+test('押し始めとカードから、サムネイルの URL を渡す', () => {
+	const doc = fakeDoc();
+	const pressed = [];
+	attachGridListener(doc, () => {}, { origin: ORIGIN, onPress: (...args) => pressed.push(args) });
+	const card = makeCard({ id: '123' });
+	const [thumb, title] = card.querySelectorAll('a');
+	const src = card.querySelector('img').getAttribute('src');
+	assert.ok(src);
+	for (const link of [thumb, title]) {
+		assert.equal(thumbnailUrlOf(link), src);
+		doc.dispatch('pointerdown', { ...fakeClick('/artworks/123'), target: link });
+	}
+	assert.deepEqual(pressed.map(([id, opened]) => [id, opened.startPage, opened.thumbnailUrl]), [['123', 0, src], ['123', 0, src]]);
+});
+
+test('画像がまだ読み込まれていないカードでは、サムネイルの URL は null', () => {
+	const [thumb] = makeCard({ id: '123', loaded: false }).querySelectorAll('a');
+	assert.equal(thumbnailUrlOf(thumb), null);
 });
