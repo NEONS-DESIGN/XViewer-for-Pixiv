@@ -368,6 +368,26 @@ export default {
 				 */
 				option: (value) => `${value}px`,
 			},
+			slideshowButtonsTransparency: {
+				label: 'Control bar button transparency',
+				description: 'The higher the value, the more see-through the background of the buttons on the control bar.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowButtonsBlur: {
+				label: 'Control bar button background blur',
+				description: 'Blurs whatever shows through the buttons.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
 			slideshowControlsHide: {
 				label: 'Time until the control bar hides',
 				description: 'Hides the control bar when the mouse has not moved for this long. It comes back when you move the mouse.',

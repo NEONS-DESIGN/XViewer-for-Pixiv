@@ -368,6 +368,26 @@ export default {
 				 */
 				option: (value) => `${value}px`,
 			},
+			slideshowButtonsTransparency: {
+				label: '操作バーのボタンの背景の透過度',
+				description: '上げるほど、操作バーの中のボタンの背景が透けます。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowButtonsBlur: {
+				label: '操作バーのボタンの背景のぼかし',
+				description: 'ボタンの後ろに透けて見える部分をぼかします。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
 			slideshowControlsHide: {
 				label: '操作バーを隠すまでの時間',
 				description: 'マウスを動かさないままこの時間が経つと、操作バーを隠します。動かすとまた出ます。',

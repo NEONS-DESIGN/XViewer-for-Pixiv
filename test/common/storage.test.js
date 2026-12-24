@@ -188,8 +188,10 @@ test('normalizeSettings は正しい値をそのまま通す', () => {
 		slideshowInterval: 'custom',
 		slideshowIntervalCustom: 12.5,
 		slideshowLoop: true,
-		slideshowControlsTransparency: 45,
+		slideshowControlsTransparency: 47,
 		slideshowControlsBlur: 8,
+		slideshowButtonsTransparency: 60,
+		slideshowButtonsBlur: 12,
 		slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.CUSTOM,
 		slideshowControlsHideSeconds: 0,
 		clickZoom: true,
@@ -213,6 +215,10 @@ test('normalizeSettings は操作バーの見た目と隠し方を範囲と選�
 	const defaults = normalizeSettings({});
 	assert.equal(defaults.slideshowControlsTransparency, 0, '既定は透けない');
 	assert.equal(defaults.slideshowControlsBlur, 0);
+	assert.equal(defaults.slideshowButtonsTransparency, 0);
+	assert.equal(defaults.slideshowButtonsBlur, 0);
+	assert.equal(normalizeSettings({ slideshowButtonsTransparency: 62 }).slideshowButtonsTransparency, 62, '1% 刻みで選べる');
+	assert.equal(normalizeSettings({ slideshowButtonsBlur: 99 }).slideshowButtonsBlur, 20);
 	assert.equal(defaults.slideshowControlsHide, SLIDESHOW_CONTROLS_HIDE.DEFAULT);
 	assert.equal(defaults.slideshowControlsHideSeconds, 3);
 	const far = normalizeSettings({ slideshowControlsTransparency: 130, slideshowControlsBlur: -4, slideshowControlsHide: 'never', slideshowControlsHideSeconds: 99 });

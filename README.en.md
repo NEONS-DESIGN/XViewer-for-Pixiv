@@ -204,8 +204,10 @@ view at actual size" is off, and the interval, the loop and the control bar opti
 | Viewer | Background darkness | Match the theme | How dark the black layer behind the image is: match the theme (92% in dark mode, 88% in light mode) or, with Custom, choose from 0% to 100% in 10% steps. Lower values let the page behind show through |
 | Controls | Edge click area width | 25% | Width of the edges used for edge-click navigation, relative to the image area. With Custom, choose the left/right and top/bottom widths separately, from 5% to 35% in 5% steps |
 | Controls | Actual-size click area width | 25% | Width of the left and right edges used to turn pages in actual-size view. With Custom, choose from 5% to 35% in 5% steps |
-| Auto-advance | Control bar transparency | 0% | How see-through the background of the auto-advance control bar is. Choose from 0% to 100% in 5% steps. The higher the value, the more the image behind shows through |
+| Auto-advance | Control bar transparency | 0% | How see-through the background of the auto-advance control bar is. Choose from 0% to 100% in 1% steps. The higher the value, the more the image behind shows through |
 | Auto-advance | Control bar background blur | 0px | How strongly the image showing through the control bar is blurred. Choose from 0 to 20px. Not available while the transparency is 0% |
+| Auto-advance | Control bar button transparency | 0% | How see-through the background of the buttons on the control bar is. Choose from 0% to 100% in 1% steps |
+| Auto-advance | Control bar button background blur | 0px | How strongly whatever shows through the buttons is blurred. Choose from 0 to 20px. Not available while the button transparency is 0% |
 | Auto-advance | Time until the control bar hides | 3 s | How long the mouse stays still before the control bar hides. Choose 3 seconds, Always show, or Custom, which lets you pick 0 to 10 seconds in 0.5-second steps. At 0 seconds, the bar appears only while the cursor is over its position |
 | Comments | Comments loaded at once | 30 comments | Number of comments loaded when an artwork opens and when you press "Show more". Choose 10, 20, 30 or 50. Applies from the next artwork you open |
 

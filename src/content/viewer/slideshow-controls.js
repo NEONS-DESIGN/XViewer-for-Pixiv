@@ -37,6 +37,8 @@ const RANGE_BLOCKED_KEYS = Object.freeze([KEYS.PREV_WORK, KEYS.NEXT_WORK]);
 const APPEARANCE_SETTING_KEYS = Object.freeze([
 	'slideshowControlsTransparency',
 	'slideshowControlsBlur',
+	'slideshowButtonsTransparency',
+	'slideshowButtonsBlur',
 	'slideshowControlsHide',
 	'slideshowControlsHideSeconds',
 ]);
@@ -68,7 +70,7 @@ const WIDEST_SECONDS = SLIDESHOW_INTERVAL_CUSTOM_RANGE.max - SLIDESHOW_INTERVAL_
  * @property {HTMLElement} container 帯を差し込む先 (ステージ)
  * @property {HTMLElement} activityTarget ポインタの動きを見る要素 (overlay)。動いたら帯を出す
  * @property {object} strings 文言のカタログ (src/i18n)
- * @property {{slideshowInterval: number|string, slideshowIntervalCustom: number, slideshowLoop: boolean, slideshowControlsTransparency?: number, slideshowControlsBlur?: number, slideshowControlsHide?: string, slideshowControlsHideSeconds?: number}} settings 正規化済みの設定
+ * @property {{slideshowInterval: number|string, slideshowIntervalCustom: number, slideshowLoop: boolean, slideshowControlsTransparency?: number, slideshowControlsBlur?: number, slideshowButtonsTransparency?: number, slideshowButtonsBlur?: number, slideshowControlsHide?: string, slideshowControlsHideSeconds?: number}} settings 正規化済みの設定
  * @property {() => void} onToggle 再生ボタンが押された
  * @property {(direction: 1|-1) => void} onStep 前へ (-1)・次へ (1) が押された
  * @property {(loop: boolean) => void} onLoopChange ループが切り替えられた

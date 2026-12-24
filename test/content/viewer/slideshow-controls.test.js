@@ -601,6 +601,9 @@ test('操作バーの設定が変わったら帯を出して数え直す。ほ�
 	assert.equal(controls.element.hasAttribute('data-idle'), true);
 	controls.setSettings({ ...SETTINGS, slideshowControlsTransparency: 40 });
 	assert.equal(controls.element.hasAttribute('data-idle'), false, '変えた見た目をすぐ見せる');
+	timer.fire();
+	controls.setSettings({ ...SETTINGS, slideshowControlsTransparency: 40, slideshowButtonsTransparency: 20 });
+	assert.equal(controls.element.hasAttribute('data-idle'), false, 'ボタンの見た目でも出す');
 	controls.setSettings(hideAfter(7));
 	assert.deepEqual(timer.pending().map((one) => one.ms), [7000]);
 	controls.setSettings({ ...SETTINGS, slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.ALWAYS });

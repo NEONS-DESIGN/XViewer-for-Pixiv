@@ -67,14 +67,17 @@ test('幕の濃さはテーマごとに --backdrop-alpha だけを差し替え�
 	assert.ok(!/--backdrop:/.test(light), 'ライトが --backdrop を書き直している');
 });
 
-test('自動送りの帯の地は設定の透過度とぼかしに従い、中の丸ボタンは地を持たない', () => {
-	const bar = block(viewer, '.slideshow-controls');
+test('自動送りの帯の地は設定の透過度とぼかしに従い、中のボタンは別の濃さ・透過度・ぼかしを持つ', () => {
+	// 帯の要素そのものに掛けると、中のボタンのぼかしが後ろの画像へ届かない
+	assert.ok(!block(viewer, '.slideshow-controls').includes('backdrop-filter'));
+	assert.ok(!block(viewer, '.slideshow-controls[data-idle]').includes('opacity'));
+	const bar = block(viewer, '.slideshow-controls::before');
 	assert.ok(bar.includes('color-mix(in srgb, var(--control-bg), transparent var(--slideshow-controls-transparency))'));
 	assert.ok(bar.includes('backdrop-filter: blur(var(--slideshow-controls-blur))'));
-	// 地を透かしたときだけ効く縁。帯の地と同じ色でないと、不透明なときにも見えてしまう
-	assert.ok(block(viewer, '.slideshow-controls svg').includes('drop-shadow(0 0 1px var(--control-bg))'));
-	// ボタンが不透明な地を持つと、帯を透かしてもボタンだけが塗り潰しで残る
-	assert.ok(viewer.includes('.slideshow-loop {\n\tflex: 0 0 auto;\n\tbackground: transparent;'));
+	// 地を透かしたときだけ効く縁。ボタンの地と同じ色でないと、不透明なときにも見えてしまう
+	assert.ok(block(viewer, '.slideshow-controls svg').includes('drop-shadow(0 0 1px var(--slideshow-button-bg))'));
+	assert.ok(viewer.includes('.slideshow-speed {\n\tbackground: color-mix(in srgb, var(--slideshow-button-bg), transparent var(--slideshow-buttons-transparency));\n\tbackdrop-filter: blur(var(--slideshow-buttons-blur));'));
+	assert.ok(block(viewer, ":host([data-theme='light'])").includes('--slideshow-button-bg:'), 'ライトのボタンの色が無い');
 });
 
 test('端に着いて送れない領域は、押すと閉じる余白と違うカーソルにする', () => {
@@ -115,11 +118,11 @@ test('自動送りがオンの間は、下端の失敗表示とうごイラの�
 
 test('自動送りの帯は消え終わったら押せなくし、動きを減らす設定ではフェードと進捗の線を止める', () => {
 	const idle = block(viewer, '.slideshow-controls[data-idle]');
-	assert.ok(idle.includes('opacity: 0'), '淡く消えない');
+	assert.ok(block(viewer, '.slideshow-controls[data-idle]::before,\n.slideshow-controls[data-idle] > *').includes('opacity: 0'), '淡く消えない');
 	assert.ok(idle.includes('visibility: hidden'), '見えないボタンが押せてしまう');
 	assert.ok(block(viewer, '.slideshow-progress[data-running]').includes('var(--slideshow-duration)'), '線の伸びる時間を変数から引いていない');
 	const reduced = block(viewer, '@media (prefers-reduced-motion: reduce)');
-	assert.ok(reduced.includes('.slideshow-controls'), 'フェードを止めていない');
+	assert.ok(reduced.includes('.slideshow-controls::before') && reduced.includes('.slideshow-controls > *'), 'フェードを止めていない');
 	assert.ok(reduced.includes('.slideshow-progress'), '進捗の線を止めていない');
 });
 

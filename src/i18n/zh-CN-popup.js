@@ -368,6 +368,26 @@ export default {
 				 */
 				option: (value) => `${value}px`,
 			},
+			slideshowButtonsTransparency: {
+				label: '操作栏按钮背景透明度',
+				description: '数值越高，操作栏中按钮的背景越透明。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowButtonsBlur: {
+				label: '操作栏按钮背景模糊',
+				description: '模糊按钮后面透出的部分。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
 			slideshowControlsHide: {
 				label: '隐藏操作栏前的时间',
 				description: '鼠标不动超过这段时间后，会隐藏操作栏。移动鼠标后会再次出现。',

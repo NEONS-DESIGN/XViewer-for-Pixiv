@@ -337,7 +337,8 @@ function rangeField(key, { min, max, step }, scaleStep, strings, requires) {
 
 /**
  * 詳細設定タブの「自動送り」の項目を組み立てる。(操作バーの見た目と隠し方)
- * ぼかしは地が透けていないと見えないので、透過度が 0 の間は非活性にする。
+ * 操作バーとその中のボタンのそれぞれに、透過度とぼかしのレンジを並べる。
+ * ぼかしは地が透けていないと見えないので、対になる透過度が 0 の間は非活性にする。
  * @param {object} strings 文言のカタログ
  * @returns {readonly object[]} 項目の定義
  */
@@ -345,13 +346,22 @@ function slideshowControlsFields(strings) {
 	const f = strings.popup.fields;
 	const needsSlideshow = requirement('slideshow', strings, { value: SLIDESHOW_MODES.OFF, label: f.slideshow.off.label });
 	const opaque = SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE.min;
-	const needsTransparency = requirement('slideshowControlsTransparency', strings, {
-		value: opaque,
-		label: f.slideshowControlsTransparency.option(opaque),
-	});
+	/**
+	 * 透過度とぼかしの対を作る。
+	 * @param {string} transparencyKey 透過度の設定キー
+	 * @param {string} blurKey ぼかしの設定キー
+	 * @returns {object[]} 項目の定義
+	 */
+	const backgroundFields = (transparencyKey, blurKey) => {
+		const needsTransparency = requirement(transparencyKey, strings, { value: opaque, label: f[transparencyKey].option(opaque) });
+		return [
+			rangeField(transparencyKey, SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP, strings, [needsSlideshow]),
+			rangeField(blurKey, SLIDESHOW_CONTROLS_BLUR_RANGE, SLIDESHOW_CONTROLS_BLUR_SCALE_STEP, strings, [needsSlideshow, needsTransparency]),
+		];
+	};
 	return Object.freeze([
-		rangeField('slideshowControlsTransparency', SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP, strings, [needsSlideshow]),
-		rangeField('slideshowControlsBlur', SLIDESHOW_CONTROLS_BLUR_RANGE, SLIDESHOW_CONTROLS_BLUR_SCALE_STEP, strings, [needsSlideshow, needsTransparency]),
+		...backgroundFields('slideshowControlsTransparency', 'slideshowControlsBlur'),
+		...backgroundFields('slideshowButtonsTransparency', 'slideshowButtonsBlur'),
 		modeRangeField({
 			modeKey: 'slideshowControlsHide',
 			valueKeys: ['slideshowControlsHideSeconds'],

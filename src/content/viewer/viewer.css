@@ -100,6 +100,11 @@
 	/* 自動送りの帯の地の透過度と、後ろをぼかす強さ。設定 slideshowControlsTransparency / slideshowControlsBlur が上書きする */
 	--slideshow-controls-transparency: 0%;
 	--slideshow-controls-blur: 0px;
+	/* 自動送りの帯の中のボタンの地。帯の地 (--control-bg) よりわずかに濃くして、押せる場所を見分けられるようにする */
+	--slideshow-button-bg: #1a1a1a;
+	/* ボタンの地の透過度と、後ろをぼかす強さ。設定 slideshowButtonsTransparency / slideshowButtonsBlur が上書きする */
+	--slideshow-buttons-transparency: 0%;
+	--slideshow-buttons-blur: 0px;
 	/* うごイラのシークバーの軌道。読み込み済み (--seek-buffer) とまだの分 (--seek-rest) */
 	--seek-buffer: rgba(255, 255, 255, 0.4);
 	--seek-rest: rgba(255, 255, 255, 0.16);
@@ -143,6 +148,7 @@
 	--backdrop-alpha: 0.88;
 	--seek-buffer: rgba(0, 0, 0, 0.32);
 	--seek-rest: rgba(0, 0, 0, 0.1);
+	--slideshow-button-bg: #f7f7f7;
 	--field-bg: rgba(0, 0, 0, 0.04);
 	--field-bg-hover: rgba(0, 0, 0, 0.08);
 }
@@ -1847,21 +1853,40 @@ a.comment-name:hover {
 	align-items: center;
 	gap: 6px;
 	max-width: calc(100% - 24px);
-	padding: 4px;
+	/* 枠 (::before が描く) の 1px を含む */
+	padding: 5px;
+	color: var(--fg);
+	white-space: nowrap;
+}
+
+/* 帯の地・枠・ぼかし。帯の要素そのものに backdrop-filter を掛けると、中のボタンのぼかしが
+   帯の後ろの画像へ届かなくなるので、地だけを別の層に分ける */
+.slideshow-controls::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
 	border: 1px solid var(--control-border);
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--control-bg), transparent var(--slideshow-controls-transparency));
 	backdrop-filter: blur(var(--slideshow-controls-blur));
-	color: var(--fg);
-	white-space: nowrap;
+}
+
+/* 帯の要素ごと淡くすると、消える間だけ中のぼかしが外れて見えるので、層と部品のそれぞれを淡くする */
+.slideshow-controls::before,
+.slideshow-controls > * {
 	transition: opacity var(--slideshow-fade) ease;
+}
+
+.slideshow-controls[data-idle]::before,
+.slideshow-controls[data-idle] > * {
+	opacity: 0;
 }
 
 /* 消え終わってから visibility で押せなくする。(消えている途中に押しても効くように、visibility は遅らせて切り替える) */
 .slideshow-controls[data-idle] {
-	opacity: 0;
 	visibility: hidden;
-	transition: opacity var(--slideshow-fade) ease, visibility 0s linear var(--slideshow-fade);
+	transition: visibility 0s linear var(--slideshow-fade);
 }
 
 /* うごイラの帯は、自動送りの帯の上へ逃がす。帯が隠れていても位置は戻さない */
@@ -1885,26 +1910,39 @@ a.comment-name:hover {
 
 .slideshow-progress[data-running] {
 	transform: scaleX(1);
-	transition: transform var(--slideshow-duration) linear;
+	transition: transform var(--slideshow-duration) linear, opacity var(--slideshow-fade) ease;
 }
 
 /* 地を透かしても、似た色の画像の上でアイコンと秒数が沈まないように縁を付ける。
-   帯の地と同じ色なので、透かしていない間は見えない */
+   ボタンの地と同じ色なので、透かしていない間は見えない */
 .slideshow-controls svg {
-	filter: drop-shadow(0 0 1px var(--control-bg)) drop-shadow(0 0 2px var(--control-bg));
+	filter: drop-shadow(0 0 1px var(--slideshow-button-bg)) drop-shadow(0 0 2px var(--slideshow-button-bg));
 }
 
 .slideshow-speed-label {
-	text-shadow: 0 0 2px var(--control-bg), 0 0 3px var(--control-bg), 0 0 4px var(--control-bg);
+	text-shadow: 0 0 2px var(--slideshow-button-bg), 0 0 3px var(--slideshow-button-bg), 0 0 4px var(--slideshow-button-bg);
 }
 
-/* 地は帯が持つ。ボタンにも敷くと、帯を透かしたときにボタンだけが塗り潰しで残る */
 .slideshow-prev,
 .slideshow-toggle,
 .slideshow-next,
 .slideshow-loop {
 	flex: 0 0 auto;
-	background: transparent;
+}
+
+/* 帯の中のボタンの地。帯とは別に透かし・ぼかしを選べる */
+.slideshow-prev,
+.slideshow-toggle,
+.slideshow-next,
+.slideshow-loop,
+.slideshow-speed {
+	background: color-mix(in srgb, var(--slideshow-button-bg), transparent var(--slideshow-buttons-transparency));
+	backdrop-filter: blur(var(--slideshow-buttons-blur));
+}
+
+/* 丸ボタンと同じホバーの地にそろえる */
+.slideshow-speed:hover {
+	background: var(--control-hover);
 }
 
 /* ループが入っている。色だけに頼らず枠でも示す */
@@ -1935,10 +1973,11 @@ a.comment-name:hover {
 	height: 20px;
 }
 
-/* 今の秒数と、一番長い表示を隠した文字を同じ升に重ねる。升の幅は長いほうで決まるので、秒数が変わっても帯の幅が変わらない */
+/* 今の秒数と、一番長い表示を隠した文字を同じ升に重ねる。升の幅は長いほうで決まるので、秒数が変わっても帯の幅が変わらない。
+   短い秒数は右へ寄せ、単位の位置を動かさない */
 .slideshow-speed-text {
 	display: inline-grid;
-	justify-items: start;
+	justify-items: end;
 }
 
 .slideshow-speed-label,
@@ -2034,8 +2073,9 @@ a.comment-name:hover {
 
 /* 動きを減らす設定では、フェードを付けずにすぐ消し、進捗の線を出さない */
 @media (prefers-reduced-motion: reduce) {
-	.slideshow-controls,
-	.slideshow-controls[data-idle] {
+	.slideshow-controls[data-idle],
+	.slideshow-controls::before,
+	.slideshow-controls > * {
 		transition: none;
 	}
 

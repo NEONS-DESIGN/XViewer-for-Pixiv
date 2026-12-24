@@ -368,6 +368,26 @@ export default {
 				 */
 				option: (value) => `${value}px`,
 			},
+			slideshowButtonsTransparency: {
+				label: '조작 바 버튼 배경의 투명도',
+				description: '높일수록 조작 바에 있는 버튼의 배경이 투명해집니다.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowButtonsBlur: {
+				label: '조작 바 버튼 배경의 흐림',
+				description: '버튼 뒤로 비쳐 보이는 부분을 흐리게 합니다.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
 			slideshowControlsHide: {
 				label: '조작 바를 숨기기까지의 시간',
 				description: '마우스를 움직이지 않은 채 이 시간이 지나면 조작 바를 숨깁니다. 움직이면 다시 나타납니다.',

@@ -368,6 +368,26 @@ export default {
 				 */
 				option: (value) => `${value}px`,
 			},
+			slideshowButtonsTransparency: {
+				label: '操作列按鈕背景透明度',
+				description: '數值越高，操作列中按鈕的背景越透明。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowButtonsBlur: {
+				label: '操作列按鈕背景模糊',
+				description: '模糊按鈕後方透出的部分。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
 			slideshowControlsHide: {
 				label: '隱藏操作列前的時間',
 				description: '滑鼠不動超過這段時間後，會隱藏操作列。移動滑鼠後會再次出現。',

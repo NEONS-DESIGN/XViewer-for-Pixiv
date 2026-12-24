@@ -709,7 +709,8 @@ test('操作バーの透過度とぼかしは詳細設定タブにレンジで�
 	const { root, changes } = build({ settings: { slideshow: 'work', slideshowControlsTransparency: 40 } });
 	const transparency = findRole(root, 'slideshowControlsTransparency');
 	assert.equal(transparency.type, 'range');
-	assert.deepEqual([transparency.min, transparency.max, transparency.value], ['0', '100', '40']);
+	assert.deepEqual([transparency.min, transparency.max, transparency.step, transparency.value], ['0', '100', '1', '40']);
+	assert.equal(findRole(root, 'slideshowButtonsTransparency').step, '1');
 	assert.ok(transparency.getAttribute('aria-describedby').includes('slideshowControlsTransparency'));
 	assert.equal(findRole(root, 'slideshowControlsTransparency-value').textContent, '40%');
 	transparency.value = '55';
@@ -732,6 +733,13 @@ test('ぼかしは透過度が 0% の間は非活性で、透過度を上げる�
 	transparency.value = '5';
 	transparency.dispatch('change');
 	assert.equal(blur.getAttribute('aria-disabled'), null);
+	// ボタンのぼかしは操作バーではなくボタンの透過度に従う
+	const buttonBlur = findRole(root, 'slideshowButtonsBlur');
+	assert.equal(buttonBlur.getAttribute('aria-disabled'), 'true');
+	const buttonTransparency = findRole(root, 'slideshowButtonsTransparency');
+	buttonTransparency.value = '30';
+	buttonTransparency.dispatch('change');
+	assert.equal(buttonBlur.getAttribute('aria-disabled'), null);
 });
 
 test('操作バーを隠すまでの時間は既定 / 常に表示 / カスタムで、カスタムのときだけ 0〜10 秒のレンジを出す', () => {
@@ -753,7 +761,7 @@ test('操作バーを隠すまでの時間は既定 / 常に表示 / カスタ�
 
 test('操作バーの設定は、自動送りが使わないのままだと非活性になる', () => {
 	const { root } = build();
-	for (const key of ['slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowControlsHide']) {
+	for (const key of ['slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowButtonsTransparency', 'slideshowButtonsBlur', 'slideshowControlsHide']) {
 		assert.equal(findRole(root, key).getAttribute('aria-disabled'), 'true', key);
 	}
 });
@@ -1013,7 +1021,7 @@ test('「ビュワーを使う」がオフなら、ビュワーを開かない�
 		'viewerOnUser', 'viewerOnHome', 'viewerOnSearch', 'showSidebar', 'sidebarScroll', 'recommendOnFollow',
 		'imageQuality', 'prefetch', 'prefetchCustom', 'prefetchNeighbor', 'clickZoom', 'closeOnBackdrop', 'navZones',
 		'sidebarWidth', 'sidebarDrawerMax', 'backdropMode', 'navZoneMode', 'zoomZoneMode', 'commentPageSize',
-		'slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowControlsHide',
+		'slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowButtonsTransparency', 'slideshowButtonsBlur', 'slideshowControlsHide',
 	];
 	for (const key of locked) assert.equal(findRole(root, key).getAttribute('aria-disabled'), 'true', key);
 	for (const key of ['enabled', 'gridTabSkip', 'hidePickup', 'infiniteScroll']) {

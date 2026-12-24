@@ -159,6 +159,8 @@ export function normalizeSettings(raw) {
 		slideshowLoop: asBoolean(source.slideshowLoop, d.slideshowLoop),
 		slideshowControlsTransparency: snapToRange(source.slideshowControlsTransparency, SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, d.slideshowControlsTransparency),
 		slideshowControlsBlur: snapToRange(source.slideshowControlsBlur, SLIDESHOW_CONTROLS_BLUR_RANGE, d.slideshowControlsBlur),
+		slideshowButtonsTransparency: snapToRange(source.slideshowButtonsTransparency, SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, d.slideshowButtonsTransparency),
+		slideshowButtonsBlur: snapToRange(source.slideshowButtonsBlur, SLIDESHOW_CONTROLS_BLUR_RANGE, d.slideshowButtonsBlur),
 		slideshowControlsHide: oneOf(source.slideshowControlsHide, Object.values(SLIDESHOW_CONTROLS_HIDE), d.slideshowControlsHide),
 		slideshowControlsHideSeconds: snapToRange(source.slideshowControlsHideSeconds, SLIDESHOW_CONTROLS_HIDE_RANGE, d.slideshowControlsHideSeconds),
 		navZoneMode: readMode(source.navZoneMode, Object.values(SETTING_MODES), SETTING_MODES.CUSTOM,

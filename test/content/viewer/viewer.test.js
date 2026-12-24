@@ -618,9 +618,11 @@ test('見た目の数値の設定はホストの CSS 変数へ写し、既定に
 	// カスタムでなければ、値が残っていても上書きを外す
 	assert.equal(style.getPropertyValue('--backdrop-alpha'), '');
 	assert.equal(style.getPropertyValue('--zoom-zone-width'), '');
-	viewer.setSettings(settings({ slideshowControlsTransparency: 40, slideshowControlsBlur: 6 }));
+	viewer.setSettings(settings({ slideshowControlsTransparency: 40, slideshowControlsBlur: 6, slideshowButtonsTransparency: 80, slideshowButtonsBlur: 3 }));
 	assert.equal(style.getPropertyValue('--slideshow-controls-transparency'), '40%');
 	assert.equal(style.getPropertyValue('--slideshow-controls-blur'), '6px');
+	assert.equal(style.getPropertyValue('--slideshow-buttons-transparency'), '80%');
+	assert.equal(style.getPropertyValue('--slideshow-buttons-blur'), '3px');
 	viewer.dispose();
 });
 

@@ -476,22 +476,22 @@ export const SLIDESHOW_CONTROLS_HIDE_RANGE = Object.freeze({ min: 0, max: 10, st
 /** 操作バーを隠すまでの時間のレンジの下に添える目盛りの間隔 (秒)。 */
 export const SLIDESHOW_CONTROLS_HIDE_SCALE_STEP = 2;
 
-/** 操作バーの地の透過度の範囲 (%)。0 は透けない、100 は地を描かない */
-export const SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE = Object.freeze({ min: 0, max: 100, step: 5 });
+/** 操作バーとその中のボタンの地の透過度の範囲 (%)。0 は透けない、100 は地を描かない */
+export const SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE = Object.freeze({ min: 0, max: 100, step: 1 });
 
 /** 操作バーの地の透過度のレンジの下に添える目盛りの間隔 (%)。 */
 export const SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP = 20;
 
-/** 操作バーの地の透過度の既定値 (%)。CSS の --slideshow-controls-transparency の既定と同じ値 */
+/** 操作バーとその中のボタンの地の透過度の既定値 (%)。CSS の --slideshow-controls-transparency / --slideshow-buttons-transparency の既定と同じ値 */
 const DEFAULT_SLIDESHOW_CONTROLS_TRANSPARENCY = 0;
 
-/** 操作バーの後ろをぼかす強さの範囲 (px)。0 はぼかさない */
+/** 操作バーとその中のボタンの後ろをぼかす強さの範囲 (px)。0 はぼかさない */
 export const SLIDESHOW_CONTROLS_BLUR_RANGE = Object.freeze({ min: 0, max: 20, step: 1 });
 
 /** 操作バーの後ろをぼかす強さのレンジの下に添える目盛りの間隔 (px)。 */
 export const SLIDESHOW_CONTROLS_BLUR_SCALE_STEP = 5;
 
-/** 操作バーの後ろをぼかす強さの既定値 (px)。CSS の --slideshow-controls-blur の既定と同じ値 */
+/** 操作バーとその中のボタンの後ろをぼかす強さの既定値 (px)。CSS の --slideshow-controls-blur / --slideshow-buttons-blur の既定と同じ値 */
 const DEFAULT_SLIDESHOW_CONTROLS_BLUR = 0;
 
 /** 自動送りの操作バーで変えた設定を、最後の操作から保存するまでの待ち (ミリ秒)。設定キーごとにまとめる */
@@ -564,9 +564,10 @@ const DEFAULT_BACKDROP_OPACITY = 90;
  * 設定の値をビュワーの CSS 変数へ写す表。キーは設定名。
  * unit は値の後ろに付ける単位。divisor は値を割る数。(% を 0-1 の不透明度にする等。掛け算だと 0.7000000000000001 のような誤差が出る)
  * mode を持つ項目は、設定 mode.key が mode.custom のときだけ上書きし、それ以外は CSS の既定に任せる。
+ * ビュワーだけが使う。使わない束 (inject.js) から落とせるよう純粋な即時関数で組む。
  * @type {Readonly<Record<string, {property: string, unit?: string, divisor?: number, mode?: {key: string, custom: string}}>>}
  */
-export const VIEWER_CSS_SETTINGS = Object.freeze({
+export const VIEWER_CSS_SETTINGS = /* @__PURE__ */ (() => Object.freeze({
 	sidebarWidth: Object.freeze({ property: '--sidebar-width', unit: 'px' }),
 	sidebarDrawerMax: Object.freeze({ property: '--sidebar-drawer-max', unit: '%' }),
 	backdropOpacity: Object.freeze({
@@ -581,7 +582,9 @@ export const VIEWER_CSS_SETTINGS = Object.freeze({
 	}),
 	slideshowControlsTransparency: Object.freeze({ property: '--slideshow-controls-transparency', unit: '%' }),
 	slideshowControlsBlur: Object.freeze({ property: '--slideshow-controls-blur', unit: 'px' }),
-});
+	slideshowButtonsTransparency: Object.freeze({ property: '--slideshow-buttons-transparency', unit: '%' }),
+	slideshowButtonsBlur: Object.freeze({ property: '--slideshow-buttons-blur', unit: 'px' }),
+}))();
 
 /**
  * クリック領域の種類。ステージの data-nav-zone に入れてカーソルを変える。
@@ -653,6 +656,8 @@ export const SETTINGS_DEFAULTS = Object.freeze({
 	slideshowLoop: false,
 	slideshowControlsTransparency: DEFAULT_SLIDESHOW_CONTROLS_TRANSPARENCY,
 	slideshowControlsBlur: DEFAULT_SLIDESHOW_CONTROLS_BLUR,
+	slideshowButtonsTransparency: DEFAULT_SLIDESHOW_CONTROLS_TRANSPARENCY,
+	slideshowButtonsBlur: DEFAULT_SLIDESHOW_CONTROLS_BLUR,
 	slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.DEFAULT,
 	slideshowControlsHideSeconds: DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS,
 	navZoneMode: SETTING_MODES.DEFAULT,
