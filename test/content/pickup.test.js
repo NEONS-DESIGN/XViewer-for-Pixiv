@@ -84,9 +84,10 @@ test('appendChild が投げても投げず、isActive は false のまま', (t) 
 	assert.equal(warn.mock.callCount(), 1);
 });
 
-test('隠すのは作品リンクを持つ section だけ', () => {
-	// クラス名は掴まない。作品と無関係な section を巻き込まないため作品リンクまで求める
-	assert.equal(PICKUP_SECTION_SELECTOR, `section:has(${ARTWORK_LINK_SELECTOR})`);
+test('隠すのは作品リンクを持つ section と、兄弟のいる先頭の section だけ', () => {
+	// クラス名は掴まない。ほかの section を巻き込まないため、作品リンクか置き場所まで求める
+	// 作品リンクの無い欄 (BOOTH の商品だけ等) は置き場所で見分ける。専用の箱に単独で入る BOOTH ショップの欄は除く
+	assert.equal(PICKUP_SECTION_SELECTOR, `section:has(${ARTWORK_LINK_SELECTOR}), section:first-child:not(:only-child):has(li)`);
 	assert.doesNotMatch(PICKUP_SECTION_SELECTOR, /sc-/);
 	assert.match(PICKUP_HIDE_CSS, /display:\s*none\s*!important/);
 });

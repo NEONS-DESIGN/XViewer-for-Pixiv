@@ -113,12 +113,16 @@ export const TAB_SKIP_LABEL_ATTR = 'data-xv-label';
 
 /**
  * プロフィールのホームに出る「ピックアップ」欄を指すセレクタ。
- * ホームの `section` はこの 1 個だけで、作品グリッドは `div` なので掛からない。
- * 見出しの文言は表示言語で変わるため当てにしない。
- * 作品リンクを持つことまで求めるのは、pixiv が作品と無関係な section を足したときに
- * 巻き込まないため。
+ * 欄は一覧などと同じ箱の先頭に `section` のまま置かれる。次のどちらかに当たればピックアップ欄とみなす。
+ * - 作品リンクを持つ
+ * - 兄弟のいる先頭の子で、項目 (li) が並ぶ。(BOOTH の商品・小説・FANBOX だけを選んだ欄には作品リンクが無い)
+ * ホームの下に出る BOOTH / Sketch / VRoid Hub の欄も `section` だが、専用の箱に 1 つだけ入るので掛からない。
+ * 作品グリッドは `div`。見出しの文言は表示言語で変わるため当てにしない。
  */
-export const PICKUP_SECTION_SELECTOR = `section:has(${ARTWORK_LINK_SELECTOR})`;
+export const PICKUP_SECTION_SELECTOR = [
+	`section:has(${ARTWORK_LINK_SELECTOR})`,
+	'section:first-child:not(:only-child):has(li)',
+].join(', ');
 
 /**
  * 作品ページのパス。
