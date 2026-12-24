@@ -4,17 +4,27 @@
  * **削除は取り消せないので、一度目の押下では消さずに文言を聞き返しに変える。**
  * 別のモーダルを出さないのは、ビュワー自体がモーダルの中だから。
  * (二重に重ねるとどれを閉じているのか分からなくなる)
+ * 聞き返しは同じ場所で受けるので、連打・ダブルクリック・Enter の押し続けは実行に数えない。
  * 聞き返しは画面で同時に 1 つだけ。`createConfirmRegistry()` が覚え、Escape で畳む口を出す。
  *
  * ここが持つのは通信とボタンの状態だけ。一覧から外す・件数を戻す・空の案内へ戻す・
  * フォーカスの受け皿を決めるのは comments.js (`deps.onRemoved`) の仕事。
  */
 import { btn, createAlert } from './dom.js';
-import { isFocused } from './focus.js';
+import { holdFocus } from './focus.js';
 import { warn } from '../../common/log.js';
 
 /** 削除ボタンのクラス名。comments.js がフォーカスの受け皿を探すときにも使う */
 export const DELETE_BUTTON_CLASS = 'comment-delete';
+
+/**
+ * 前の押下からこの時間 (ミリ秒) を空けない押下は、聞き返しへの返事に数えない。
+ * 無視した押下からも数え直すので、連打している間は実行されない
+ */
+export const CONFIRM_GUARD_MS = 500;
+
+/** 押し続けると押下が繰り返されるキー */
+const REPEATING_KEY = 'Enter';
 
 /**
  * 聞き返し中の削除ボタンを 1 つに絞る台帳。
@@ -76,7 +86,7 @@ export function createConfirmRegistry() {
  * @typedef {object} RemovedInfo
  * @property {HTMLElement} item 消してよい行 (.comment-item)
  * @property {boolean} isRoot ルートコメントか
- * @property {boolean} focused 押した時点でボタンにフォーカスがあったか。(キーボードで押した)
+ * @property {import('./focus.js').FocusHold} focus 押した時点のフォーカスの控え。行を消した後に受け皿へ移すのに使う
  * @property {() => boolean} stillCurrent 押した時点の作品・一覧をまだ見ているか。await の後に確かめる
  */
 
@@ -90,6 +100,7 @@ export function createConfirmRegistry() {
  * @property {() => (() => boolean)} watchGeneration 押した時点の作品・一覧を覚え、まだ同じかを返す口を作る
  * @property {(error: unknown) => string} errorMessage 失敗の文言
  * @property {ReturnType<typeof createConfirmRegistry>} confirmations 聞き返しの台帳
+ * @property {() => number} [now] 今の時刻 (ミリ秒)。押下の間隔を測るのに使う。既定は performance.now()
  * @property {(info: RemovedInfo) => Promise<void>|void} onRemoved 消せたとき。画面から外すのは呼び出し側
  */
 
@@ -106,8 +117,11 @@ export function createConfirmRegistry() {
 export function attachDelete(comment, target, deps) {
 	const { doc, strings, confirmations } = deps;
 	const { item, body, meta, isRoot } = target;
+	const now = deps.now ?? (() => performance.now());
 	/** 聞き返している最中か */
 	let confirming = false;
+	/** 最後に押された時刻。無視した押下も含む */
+	let lastPressedAt = -Infinity;
 	/** @type {HTMLElement|null} 失敗の表示。1 つだけ持つ */
 	let errorNode = null;
 
@@ -154,9 +168,9 @@ export function attachDelete(comment, target, deps) {
 		if (illustId === null) return;
 		// 待っている間に別の作品へ移ったり描き直されたりしたら、画面には手を出さない
 		const stillCurrent = deps.watchGeneration();
-		// disabled にするとフォーカスが body へ落ちる。押した時点の所在を覚えておき、
+		// disabled にするとフォーカスが body へ落ちる。押した時点の所在を控えておき、
 		// 成功したら呼び出し側が受け皿へ移す。(失敗したときはこのボタン自身へ戻す)
-		const focused = isFocused(doc, button);
+		const focus = holdFocus(doc, button);
 		/** 失敗したときにフォーカスを戻すか。戻すのは finally で disabled を外した後 */
 		let refocus = false;
 		/** 消せたか。画面から外すのは finally でボタンを元に戻した後 */
@@ -177,26 +191,33 @@ export function attachDelete(comment, target, deps) {
 			button.disabled = false;
 			// 押し直せるように聞き返しは畳む
 			setConfirming(false);
-			// disabled にした時点でフォーカスが body へ落ちている。押し直せるよう戻す。
-			// disabled なままの要素には focus() が効かないので、戻すのは有効に戻したあと
-			if (refocus) button.focus();
+			if (refocus) focus.restore();
 		}
 		// 消せた後の処理 (件数の数え直し等) の失敗は削除の失敗ではない。try の外で呼ぶ。
 		// 行は既に消えているので画面には出さず、unhandled rejection にもしない
 		if (!removed) return;
 		try {
-			await deps.onRemoved({ item, isRoot, focused, stillCurrent });
+			await deps.onRemoved({ item, isRoot, focus, stillCurrent });
 		} catch (error) {
 			warn('failed to remove deleted comment', comment.id, error);
 		}
 	}
 
-	button.addEventListener('click', () => {
+	button.addEventListener('click', (event) => {
+		const pressedAt = now();
+		const isRapid = pressedAt - lastPressedAt < CONFIRM_GUARD_MS;
+		lastPressedAt = pressedAt;
 		if (!confirming) {
 			setConfirming(true);
 			return;
 		}
+		// detail は続けて押した回数。ダブルクリックの間隔を長くしている環境でも 2 回目を拾わない
+		if (isRapid || event.detail > 1) return;
 		void remove();
+	});
+	button.addEventListener('keydown', (event) => {
+		// 押し続けている間の押下は起こさない。離して押し直せば効く
+		if (event.repeat === true && event.key === REPEATING_KEY) event.preventDefault();
 	});
 	button.addEventListener('blur', () => { setConfirming(false); });
 

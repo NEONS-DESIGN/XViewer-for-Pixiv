@@ -16,7 +16,8 @@ import {
 	SLIDESHOW_INTERVAL_CUSTOM_RANGE,
 } from '../../common/constants.js';
 import { slideshowControlsIdleMs, slideshowIntervalSeconds, snapToRange } from '../../common/storage.js';
-import { activeElementIn, hasFocusWithin } from './focus.js';
+import { activeElementIn, hasFocusWithin, isFocused, isFocusVisible } from './focus.js';
+import { hasModifier } from './navigation.js';
 import { PLAY_TOGGLE_LOOKS, createPopupToggle, setButtonLook, setPlayToggleLook } from './control-parts.js';
 
 /** 送る間隔の項目に並べる値。秒数の選択肢の後ろにカスタムを置く。 */
@@ -46,14 +47,17 @@ const APPEARANCE_SETTING_KEYS = Object.freeze([
 /** 動きを減らす設定の問い合わせ */
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-/** キーボードで来たフォーカス (輪郭を出す状態) の判定 */
-const FOCUS_VISIBLE_SELECTOR = ':focus-visible';
-
 /** 進捗の線が伸びきるまでの時間を渡す CSS 変数 */
 const DURATION_VAR = '--slideshow-duration';
 
 /** カスタムのスライダーの軌道を、つまみの手前まで塗る割合を渡す CSS 変数。 */
 const RANGE_FILL_VAR = '--slideshow-range-fill';
+
+/**
+ * つまみを離してから、つかんでいる扱いを終えるまでの待ち (ミリ秒)。
+ * change は pointerup より後に届くので、その処理が済むまで待つ。
+ */
+const RANGE_RELEASE_MS = 0;
 
 /** 割合を % へ直すときの掛け数。 */
 const PERCENT = 100;
@@ -105,6 +109,12 @@ export function createSlideshowControls(deps) {
 	let interval = deps.settings.slideshowInterval;
 	/** カスタムの秒数 */
 	let customSeconds = deps.settings.slideshowIntervalCustom;
+	/** スライダーのつまみをマウス・指でつかんでいるか */
+	let grabbing = false;
+	/** つかんでいる扱いを終えるタイマー。張っていなければ null */
+	let releaseTimer = null;
+	/** 入力の途中に届いた秒数を、欄とスライダーへまだ写していないか */
+	let customStale = false;
 	/** ループするか */
 	let loop = deps.settings.slideshowLoop === true;
 	/** 最後に受け取った設定。帯の見た目と隠し方が変わったかを比べる */
@@ -257,6 +267,60 @@ export function createSlideshowControls(deps) {
 	}
 
 	/**
+	 * 欄とスライダーの両方を、今のカスタムの秒数に合わせる。
+	 * @returns {void}
+	 */
+	function showCustomSeconds() {
+		customStale = false;
+		showRangeValue(customSeconds);
+		field.value = String(customSeconds);
+	}
+
+	/**
+	 * 欄とスライダーを今のカスタムの秒数に合わせる。入力の途中なら書き換えず、終わってから合わせる。
+	 * 途中とみなすのは、つまみをつかんでいる間と、欄にフォーカスがある間。隠れているときは途中とみなさない。
+	 * @returns {void}
+	 */
+	function syncCustomSeconds() {
+		if (!custom.hidden && (grabbing || isFocused(doc, field))) {
+			customStale = true;
+			return;
+		}
+		showCustomSeconds();
+	}
+
+	/**
+	 * つかんでいる扱いを終える。
+	 * @returns {void}
+	 */
+	function endGrab() {
+		cancelRelease();
+		grabbing = false;
+	}
+
+	/**
+	 * つかんでいる扱いを終えるタイマーを外す。
+	 * @returns {void}
+	 */
+	function cancelRelease() {
+		if (releaseTimer === null) return;
+		deps.clearTimeout(releaseTimer);
+		releaseTimer = null;
+	}
+
+	/**
+	 * つまみが離された。動かしていれば続けて change が届くので、それを待ってから、写していない秒数へ合わせる。
+	 * @returns {void}
+	 */
+	function onRangeRelease() {
+		if (!grabbing || releaseTimer !== null) return;
+		releaseTimer = deps.setTimeout(() => {
+			endGrab();
+			if (customStale) syncCustomSeconds();
+		}, RANGE_RELEASE_MS);
+	}
+
+	/**
 	 * 秒数の欄に打たれた値を数として読む。空・数でなければ null。
 	 * @returns {number|null} 秒数
 	 */
@@ -276,6 +340,7 @@ export function createSlideshowControls(deps) {
 		const changed = seconds !== customSeconds;
 		customSeconds = seconds;
 		renderInterval();
+		showCustomSeconds();
 		if (changed) deps.onIntervalChange({ slideshowIntervalCustom: seconds });
 	}
 
@@ -285,7 +350,16 @@ export function createSlideshowControls(deps) {
 		showRangeValue(seconds);
 		field.value = String(seconds);
 	});
+	listen(range, 'pointerdown', () => {
+		cancelRelease();
+		grabbing = true;
+	});
+	// 動かさずに離した・指が外へ出て取り消されたときは change が来ないので、離したことも別に受ける
+	listen(range, 'pointerup', onRangeRelease);
+	listen(range, 'pointercancel', onRangeRelease);
+	listen(range, 'blur', onRangeRelease);
 	listen(range, 'change', () => {
+		endGrab();
 		const seconds = Number(range.value);
 		if (!Number.isFinite(seconds)) return;
 		commitCustom(seconds);
@@ -299,10 +373,13 @@ export function createSlideshowControls(deps) {
 	listen(field, 'change', () => {
 		const seconds = readField();
 		if (seconds === null) {
-			renderInterval();
+			showCustomSeconds();
 			return;
 		}
 		commitCustom(snapToRange(seconds, SLIDESHOW_INTERVAL_CUSTOM_RANGE, customSeconds));
+	});
+	listen(field, 'blur', () => {
+		if (customStale) syncCustomSeconds();
 	});
 
 	panel.append(radiogroup, custom);
@@ -318,8 +395,8 @@ export function createSlideshowControls(deps) {
 	}
 
 	/**
-	 * 送る間隔の表示 (ボタン・項目の印・スライダー) を今の値に合わせる。
-	 * 選んでいる項目だけを Tab で止まる位置にする。
+	 * 送る間隔の表示 (ボタン・項目の印・欄とスライダー) を今の値に合わせる。
+	 * 選んでいる項目だけを Tab で止まる位置にする。欄とスライダーは、入力の途中なら終わってから合わせる。
 	 * @returns {void}
 	 */
 	function renderInterval() {
@@ -336,8 +413,7 @@ export function createSlideshowControls(deps) {
 			item.setAttribute('tabindex', at === selected ? '0' : '-1');
 		});
 		custom.hidden = interval !== SLIDESHOW_INTERVAL_CUSTOM;
-		showRangeValue(customSeconds);
-		field.value = String(customSeconds);
+		syncCustomSeconds();
 	}
 
 	/**
@@ -405,13 +481,7 @@ export function createSlideshowControls(deps) {
 	 * @returns {boolean} キーボードのフォーカスがあれば true
 	 */
 	function hasKeyboardFocusWithin() {
-		if (!hasFocusWithin(doc, element)) return false;
-		const active = activeElementIn(doc, element);
-		try {
-			return active.matches(FOCUS_VISIBLE_SELECTOR) === true;
-		} catch {
-			return false;
-		}
+		return hasFocusWithin(doc, element) && isFocusVisible(activeElementIn(doc, element));
 	}
 
 	/**
@@ -548,15 +618,18 @@ export function createSlideshowControls(deps) {
 
 		/**
 		 * ループと送る間隔の表示、隠すまでの時間を設定に合わせる。コールバックは呼ばない。
+		 * 送る間隔が今の値と同じなら、間隔の表示には触らない。(打ちかけの値や動かしている途中のつまみを戻さない)
 		 * 帯の見た目か隠し方が変わったときは、帯を出して計時をやり直す。
 		 * @param {SlideshowControlsDeps['settings']} settings 正規化済みの設定
 		 * @returns {void}
 		 */
 		setSettings(settings) {
 			setLoop(settings.slideshowLoop === true);
-			interval = settings.slideshowInterval;
-			customSeconds = settings.slideshowIntervalCustom;
-			renderInterval();
+			if (settings.slideshowInterval !== interval || settings.slideshowIntervalCustom !== customSeconds) {
+				interval = settings.slideshowInterval;
+				customSeconds = settings.slideshowIntervalCustom;
+				renderInterval();
+			}
 			const changed = APPEARANCE_SETTING_KEYS.some((key) => applied[key] !== settings[key]);
 			applied = settings;
 			if (!changed) return;
@@ -584,6 +657,7 @@ export function createSlideshowControls(deps) {
 		 * スライダーの上の上下は作品を送らせないよう食い止め、
 		 * 左右と端のキーは、つまみを動かす既定の動作に任せるので false を返す。
 		 * 秒数の欄の上のキーは、上下で値を増減する既定の動作に任せるので、Escape 以外は false を返す。
+		 * Alt / Ctrl / Meta 付きのキーは、ブラウザと OS の操作なので、Escape 以外は false を返す。
 		 * @param {KeyboardEvent} event キー
 		 * @returns {boolean} 食い止めたなら true
 		 */
@@ -594,6 +668,7 @@ export function createSlideshowControls(deps) {
 				speedPanel.close(true);
 				return true;
 			}
+			if (hasModifier(event)) return false;
 			const target = event.composedPath?.()[0];
 			if (target === range) {
 				if (!RANGE_BLOCKED_KEYS.includes(event.key)) return false;
@@ -620,6 +695,7 @@ export function createSlideshowControls(deps) {
 			if (disposed) return;
 			disposed = true;
 			cancelIdle();
+			endGrab();
 			speedPanel.dispose();
 			for (const { target, type, handler, capture } of listeners) target.removeEventListener(type, handler, capture);
 			listeners.length = 0;

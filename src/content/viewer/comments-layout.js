@@ -9,6 +9,8 @@
  * 見た目の調整に過ぎないこの層は黙って何もしない。
  */
 
+import { isRendered } from './focus.js';
+
 /** 見出しと入力欄の入れ物が上端に貼り付いている間だけ付ける印。下に線を引くのに使う。 */
 export const STUCK_CLASS = 'is-stuck';
 
@@ -76,7 +78,7 @@ export function commentsFloorHeight({ outside, contentHeight, nthBottom }) {
  */
 export function createCommentsLayout(deps) {
 	const { doc, container, scrollTarget, parts } = deps;
-	/** @type {ResizeObserver|null} 中身の高さが変わったら下限を測り直す */
+	/** @type {ResizeObserver|null} 中身の高さが変わったら下限と貼り付きを見直す */
 	let sizeWatcher = null;
 	/** @type {(() => void)|null} scrollTarget の購読を解く */
 	let unwatchScroll = null;
@@ -143,7 +145,8 @@ export function createCommentsLayout(deps) {
 	}
 
 	/**
-	 * 高さが変わりうる要素を見張る。変わったら下限を測り直す。
+	 * 高さが変わりうる要素を見張る。変わったら下限と貼り付きを見直す。
+	 * 畳まれていた区画が出てきたときも大きさが 0 から変わるので、ここで拾える。
 	 * @param {HTMLElement} el 見張る要素
 	 * @returns {void}
 	 */
@@ -154,7 +157,11 @@ export function createCommentsLayout(deps) {
 			applyFloor();
 			return;
 		}
-		sizeWatcher ??= new Observer(() => { applyFloor(); });
+		sizeWatcher ??= new Observer(() => {
+			// 「上部へ」の出し入れで見出しの高さが変わりうるので、下限は後から測る
+			syncScrollState();
+			applyFloor();
+		});
 		sizeWatcher.observe(el);
 	}
 
@@ -169,7 +176,7 @@ export function createCommentsLayout(deps) {
 	}
 
 	/**
-	 * サイドバーを送るたびに見直す。
+	 * 見出しが上端に貼り付いているかを見直す。サイドバーを送るたび・大きさが変わるたびに呼ぶ。
 	 *
 	 * **下の線と「上部へ」は同じ合図で出す。** どちらも「見出しと入力欄が上端に貼り付いた」ことに
 	 * 結び付いている: 線はコメントとの境目を示すため、ボタンは投稿文が画面から出た
@@ -184,6 +191,8 @@ export function createCommentsLayout(deps) {
 		if (typeof scrollTarget.getBoundingClientRect !== 'function') return;
 		// 文書に入る前は位置が全て 0 で、上端に並んでいると誤判定する
 		if (header.isConnected === false) return;
+		// 畳まれている間も同じ。引き出されたときに見張りの通知で判定し直す
+		if (!isRendered(header)) return;
 		const stuck = isHeadingStuck(
 			header.getBoundingClientRect().top,
 			scrollTarget.getBoundingClientRect().top,

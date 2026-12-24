@@ -13,6 +13,7 @@ import { currentLocalePrefix } from '../../common/locale.js';
 import { PIXIV_ORIGIN, artworkPath, userPath, tagWorksPath } from '../../pixiv/endpoints.js';
 import { createAvatar, showAvatar } from './avatar.js';
 import { el, externalLink } from './dom.js';
+import { isRendered } from './focus.js';
 import { fetchUserProfile } from '../../pixiv/user.js';
 import { createShareMenu } from './share-menu.js';
 
@@ -206,6 +207,8 @@ export function createSidebar(deps) {
 	let shareMenu = null;
 	/** 描画の世代。アイコンの取得を待っている間に描き直されたかを見る */
 	let generation = 0;
+	/** @type {(() => void)|null} 引き出されるのを待って先頭へ戻す見張りを解く。待っていなければ null */
+	let cancelScrollReset = null;
 
 	/**
 	 * カウンタ 1 つを作る。
@@ -311,6 +314,30 @@ export function createSidebar(deps) {
 	}
 
 	/**
+	 * 送り位置を先頭へ戻す。描画先は作品をまたいで使い回すので、前の作品の位置が残る。
+	 * 畳まれている間は送り位置を書き換えられず、出てきたときに前の位置へ戻る。
+	 * その場合は最初に引き出されたときに 1 回だけ戻す。
+	 * @returns {void}
+	 */
+	function resetScroll() {
+		cancelScrollReset?.();
+		cancelScrollReset = null;
+		const Observer = doc.defaultView?.ResizeObserver;
+		if (!Observer || isRendered(container)) {
+			container.scrollTop = 0;
+			return;
+		}
+		const observer = new Observer(() => {
+			if (!isRendered(container)) return;
+			cancelScrollReset?.();
+			cancelScrollReset = null;
+			container.scrollTop = 0;
+		});
+		observer.observe(container);
+		cancelScrollReset = () => { observer.disconnect(); };
+	}
+
+	/**
 	 * コメントの件数の表示を書き換える。増減も置き換えもここを通す。
 	 * render() より前や dispose() の後に呼ばれても何もしない。
 	 * @param {number} next 新しい件数。負数は 0 で止める
@@ -379,6 +406,8 @@ export function createSidebar(deps) {
 			info.appendChild(createLinkRow(detail));
 
 			comments = container.appendChild(el(doc, 'div', 'comments'));
+			// 空にした直後に戻しても、描画を挟まずに中身を入れると前の位置が生きる。入れ終えてから戻す
+			resetScroll();
 		},
 
 		followSlot() { return follow; },
@@ -425,6 +454,8 @@ export function createSidebar(deps) {
 			// 自分が描いた中身は自分で消す。
 			// これを外すと、次の作品を読み込んでいる間に前の作品の情報が残る
 			generation += 1;
+			cancelScrollReset?.();
+			cancelScrollReset = null;
 			shareMenu?.dispose();
 			shareMenu = null;
 			container.textContent = '';

@@ -164,6 +164,20 @@ test('Home と End で端の項目へ移る', () => {
 	assert.equal(items[0].focused, true);
 });
 
+test('Alt / Ctrl / Meta 付きの上下キーと端のキーは奪わない', () => {
+	const { menu, button, items } = build();
+	button.dispatch('click', {});
+	for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+		for (const name of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+			const event = { ...keyEvent(name), [modifier]: true };
+			assert.equal(menu.consumeKey(event), false, `${modifier} ${name}`);
+		}
+	}
+	assert.equal(items[0].focused, true, '項目は動かない');
+	assert.equal(menu.consumeKey({ ...keyEvent('Escape'), altKey: true }), true, 'Escape は今までどおり閉じる');
+	assert.equal(menu.isOpen(), false);
+});
+
 test('閉じているときや関係ないキーは食い止めない', () => {
 	// 食い止めると、ビュワー本体の上下キー (作品の移動) が効かなくなる
 	const { menu, button } = build();

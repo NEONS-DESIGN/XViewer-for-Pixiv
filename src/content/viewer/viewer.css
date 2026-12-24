@@ -612,9 +612,10 @@
 	object-fit: cover;
 }
 
-/* 取得前・取得失敗のアバター。(avatar.js の createAvatar) 作者とコメントの投稿者の両方が使う */
+/* 取得前・取得失敗のアバター。(avatar.js の createAvatar) 作者・コメントの投稿者・返信の入力欄が使う */
 .author-avatar.is-pending,
-.comment-avatar.is-pending {
+.comment-avatar.is-pending,
+.comment-form-avatar.is-pending {
 	visibility: hidden;
 }
 
@@ -1387,6 +1388,13 @@ a.comment-name:hover {
 
 .comment-reply-toggle {
 	color: var(--side-link);
+}
+
+/* 返信の送信中。入力欄を畳ませない */
+.comment-reply-toggle[aria-disabled='true'] {
+	opacity: 0.5;
+	text-decoration: none;
+	cursor: default;
 }
 
 /* 投稿者のラベル。名前の直後に置く。(pixiv 本体と同じ並び)

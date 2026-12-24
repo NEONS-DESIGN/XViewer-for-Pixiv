@@ -16,8 +16,11 @@
  * - セレクタは単純セレクタの並び (`tag.class[attr="v"]:not([attr])`) とカンマ区切りだけを解する。
  *   子孫結合子 (`a b` / `a > b`) や `:has()` などの解せないセレクタは**投げる**。
  *   黙って false を返すと「X が残っていないこと」のような否定の assert が空振りで通るため
+ * - `:focus-visible` に合うかは、`focus({ focusVisible })` か `press()` (マウスで押す) でフォーカスを置いたときだけ決まる。
+ *   引数なしの `focus()` ではどちらとも決まらず、ほかの解せないセレクタと同じく**投げる**
  */
 import { ICON_SHAPES } from '../../src/common/icon-shapes.js';
+import { POPUP_ICON_SHAPES } from '../../src/popup/icons.js';
 
 /**
  * __NEXT_DATA__ を持つ script 要素の id。(`src/content/session.js` の定数と同じ値。export されていないので写す)
@@ -30,6 +33,7 @@ const CLASS_TOKEN = /^\.([\w-]+)/;
 const ID_TOKEN = /^#([\w-]+)/;
 const ATTR_TOKEN = /^\[([\w-]+)(?:([~^$*|]?=)"([^"]*)")?\]/;
 const NOT_TOKEN = /^:not\(([^()]*)\)/;
+const FOCUS_VISIBLE_TOKEN = /^:focus-visible/;
 /** 解する属性の比較演算子 */
 const ATTR_OPERATORS = Object.freeze({
 	'=': (actual, value) => actual === value,
@@ -75,6 +79,8 @@ function matchesCompound(node, selector) {
 			ok &&= matchesAttribute(node, token[1], token[2], token[3]);
 		} else if ((token = NOT_TOKEN.exec(rest))) {
 			ok &&= !matchesCompound(node, token[1].trim());
+		} else if (typeof node.focusVisible === 'boolean' && (token = FOCUS_VISIBLE_TOKEN.exec(rest))) {
+			ok &&= node.focused === true && node.focusVisible;
 		} else {
 			// 子孫結合子や :has() など。黙って false を返すと否定の assert が空振りで通る
 			throw new Error(`fake DOM が解せないセレクタです: "${selector}" (${rest} の手前まで解しました)`);
@@ -246,6 +252,8 @@ export function fakeElement(tag) {
 		title: '',
 		checked: false,
 		focused: false,
+		/** 最後に置いたフォーカスに輪郭が出るか。(キーボードなら true、マウスなら false) 決めていなければ undefined */
+		focusVisible: undefined,
 		/** replaceWith で差し替えられた先。差し替えを確かめるテストが見る (木も実際に差し替わる) */
 		replacedWith: null,
 		classList: {
@@ -387,11 +395,23 @@ export function fakeElement(tag) {
 		 */
 		click() { return element.dispatch('click', {}); },
 		/**
+		 * マウスで押す。本物と同じく、押したボタンへ輪郭の出ないフォーカスが移ってから click が起きる。
+		 * disabled な要素では何も起きない
+		 * @param {object} [event] click のイベントへ足す値
+		 * @returns {Promise<unknown[]>} 全リスナの完了
+		 */
+		press(event = {}) {
+			if (element.disabled) return Promise.resolve([]);
+			element.focus({ focusVisible: false });
+			return element.dispatch('click', { detail: 1, ...event });
+		},
+		/**
 		 * フォーカスを自分へ移す。前にフォーカスのあった要素からは外す。
 		 * 本物と同じく、disabled な要素にはフォーカスを置けない (何もしない)。
+		 * @param {{focusVisible?: boolean}} [options] focusVisible は輪郭の出るフォーカスか。省くと決めない
 		 * @returns {void}
 		 */
-		focus() {
+		focus(options = {}) {
 			if (element.disabled) return;
 			const root = element.getRootNode();
 			const previous = root.activeElement ?? null;
@@ -399,6 +419,7 @@ export function fakeElement(tag) {
 			if (previous) previous.blur();
 			root.activeElement = element;
 			element.focused = true;
+			element.focusVisible = options.focusVisible;
 			void element.dispatch('focus', {});
 		},
 		/**
@@ -488,15 +509,18 @@ export function fakeDoc(options = {}) {
 	return doc;
 }
 
+/** 名前で引ける図形のすべて。(ページ側の表と設定画面の表) */
+const NAMED_SHAPES = Object.freeze({ ...ICON_SHAPES, ...POPUP_ICON_SHAPES });
+
 /**
  * createIcon が描いた svg から図形の名前を割り出す。
  * 子要素の要素名と属性を図形データ (elements) と突き合わせて名前へ戻す。
  * @param {object} icon svg の代わり
- * @returns {string|undefined} ICON_SHAPES のキー。中身が空か、どの図形とも合わなければ undefined
+ * @returns {string|undefined} ICON_SHAPES か POPUP_ICON_SHAPES のキー。中身が空か、どの図形とも合わなければ undefined
  */
 export function iconName(icon) {
 	const drawn = JSON.stringify(icon.children.map((child) => ({ tag: child.tag, attrs: child.attributes })));
-	return Object.keys(ICON_SHAPES).find((name) => JSON.stringify(ICON_SHAPES[name].elements) === drawn);
+	return Object.keys(NAMED_SHAPES).find((name) => JSON.stringify(NAMED_SHAPES[name].elements) === drawn);
 }
 
 /**

@@ -658,6 +658,7 @@ test('速度のメニューを開いている間は Escape と上下キーを食
 	assert.equal(player.consumeKey(key('Escape')), false, '閉じている間は本体 (ビュワーを閉じる) に任せる');
 	await find(container, '.ugoira-rate').click();
 	assert.equal(player.consumeKey(key('ArrowDown')), true, '項目の移動に使う (作品を送らない)');
+	assert.equal(player.consumeKey({ ...key('ArrowDown'), altKey: true }), false, '修飾キー付きは奪わない');
 	assert.equal(player.consumeKey(key('Escape')), true, 'メニューだけ閉じる');
 	assert.equal(find(container, '.ugoira-rate-menu').hidden, true);
 	assert.equal(player.consumeKey(key('ArrowDown')), false);

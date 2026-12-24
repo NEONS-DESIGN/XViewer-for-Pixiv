@@ -184,3 +184,11 @@ test('地の無いボタンの枠・地・字体は共通の 1 本が外し、�
 		assert.ok(!/font: inherit|background: transparent/.test(block(after, selector)), `${selector} が共通の宣言を書き直している`);
 	}
 });
+
+test('画像がまだ無いアバターは、作者・コメント・返信の入力欄のどれも中身を隠す', () => {
+	// 規則に入れ忘れると、読み込みに失敗したときに壊れた画像の印が出る
+	const rule = [...viewer.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((match) => match[1].includes('.author-avatar.is-pending'));
+	const selectors = rule[1].split(',').map((one) => one.trim());
+	assert.deepEqual(selectors, ['.author-avatar.is-pending', '.comment-avatar.is-pending', '.comment-form-avatar.is-pending']);
+	assert.ok(rule[2].includes('visibility: hidden'));
+});

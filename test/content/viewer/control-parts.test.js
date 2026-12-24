@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPopupToggle, setPlayToggleLook, setButtonLook } from '../../../src/content/viewer/control-parts.js';
+import { createPopupMenu, createPopupToggle, setPlayToggleLook, setButtonLook } from '../../../src/content/viewer/control-parts.js';
 import { fakeDoc, iconName } from '../../helpers/dom.js';
 
 /** 再生ボタンの文言の代わり。 */
@@ -86,6 +86,74 @@ test('dispose はリスナを外して閉じ、onChange は呼ばない', async 
 	assert.deepEqual(wrap.listeners.focusout, []);
 	await button.click();
 	assert.equal(toggle.isOpen(), false, '外した後のボタンでは開かない');
+});
+
+/**
+ * 項目 3 つのメニューを組む。
+ * @returns {object} 部品・項目・メニューの操作口
+ */
+function buildMenu() {
+	const doc = fakeDoc();
+	const wrap = doc.createElement('div');
+	const button = doc.createElement('button');
+	const popup = doc.createElement('div');
+	const items = [0, 1, 2].map(() => doc.createElement('button'));
+	popup.append(...items);
+	popup.hidden = true;
+	wrap.append(button, popup);
+	doc.body.append(wrap);
+	const menu = createPopupMenu({ doc, wrap, button, popup, items, focusOnOpen: () => items[1] });
+	return { doc, button, popup, items, menu };
+}
+
+/**
+ * キーイベントの代わり。
+ * @param {string} name キー名
+ * @param {object} [modifiers] 修飾キー
+ * @returns {object} KeyboardEvent の代わり
+ */
+function key(name, modifiers = {}) {
+	return { key: name, ...modifiers, prevented: false, preventDefault() { this.prevented = true; } };
+}
+
+test('createPopupMenu は開いている間だけ上下と端のキーで項目を巡る', async () => {
+	const { doc, button, items, menu } = buildMenu();
+	assert.equal(menu.consumeKey(key('ArrowDown')), false, '閉じている間は本体へ渡す');
+	await button.click();
+	assert.equal(doc.activeElement, items[1], 'focusOnOpen の先から始める');
+	for (const [name, at] of [['ArrowDown', 2], ['ArrowDown', 0], ['ArrowUp', 2], ['Home', 0], ['End', 2]]) {
+		const event = key(name);
+		assert.equal(menu.consumeKey(event), true, name);
+		assert.equal(event.prevented, true, name);
+		assert.equal(doc.activeElement, items[at], name);
+	}
+	assert.equal(menu.consumeKey(key('ArrowRight')), false);
+	assert.equal(menu.consumeKey(key('Tab')), false);
+	// 項目の外にフォーカスがあれば、次は先頭、前は末尾から始める
+	button.focus();
+	menu.consumeKey(key('ArrowDown'));
+	assert.equal(doc.activeElement, items[0]);
+	button.focus();
+	menu.consumeKey(key('ArrowUp'));
+	assert.equal(doc.activeElement, items[2]);
+});
+
+test('createPopupMenu は修飾キー付きの移動を奪わず、Escape では閉じてボタンへ戻す', async () => {
+	const { doc, button, popup, items, menu } = buildMenu();
+	assert.equal(menu.consumeKey(key('Escape')), false);
+	await button.click();
+	for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+		const event = key('ArrowDown', { [modifier]: true });
+		assert.equal(menu.consumeKey(event), false, modifier);
+		assert.equal(event.prevented, false, modifier);
+	}
+	assert.equal(doc.activeElement, items[1]);
+	const escape = key('Escape', { ctrlKey: true });
+	assert.equal(menu.consumeKey(escape), true);
+	assert.equal(escape.prevented, true);
+	assert.equal(menu.isOpen(), false);
+	assert.equal(popup.hidden, true);
+	assert.equal(doc.activeElement, button);
 });
 
 test('setPlayToggleLook は「押すと何になるか」のアイコンと名前を出す', () => {

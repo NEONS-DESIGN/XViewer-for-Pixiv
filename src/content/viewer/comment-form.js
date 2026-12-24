@@ -8,7 +8,7 @@ import { createIcon } from '../../common/icons.js';
 import { setImageSrcAttribute } from '../../common/image-source.js';
 import { createAvatar, showAvatar } from './avatar.js';
 import { el, btn, createAlert } from './dom.js';
-import { hasFocusWithin } from './focus.js';
+import { hasFocusWithin, holdFocus } from './focus.js';
 import { stampUrl } from '../../pixiv/endpoints.js';
 import { KEYS } from '../../common/constants.js';
 
@@ -24,6 +24,7 @@ const SUBMIT_KEY = 'Enter';
  * @param {object} [deps.picker] 絵文字とスタンプのピッカー (comment-picker.js の形。`open` / `close` / `isOpenIn`)。省略すると選ぶボタンを出さない
  * @param {(value: {text: string, stampId: string|null}) => Promise<void>} deps.onSubmit 送信
  * @param {(error: unknown) => string} [deps.errorMessage] 失敗時の文言。省略すると既定の文言
+ * @param {(sending: boolean) => void} [deps.onSendingChange] 送信が始まった (true)・終わった (false) ときに呼ぶ
  * @param {object} deps.strings 文言のカタログ (src/i18n)
  * @returns {object} 入力欄
  */
@@ -67,7 +68,7 @@ export function createCommentForm(deps) {
 	/**
 	 * この入力欄の中にフォーカスがあるか。Escape を食い止めるかの判断に使う。
 	 *
-	 * 真偽値で覚えないこと。`disabled` にした瞬間にブラウザがフォーカスを外すので、
+	 * 真偽値で覚えないこと。`disabled` にするとブラウザがフォーカスを外すので、
 	 * 送信のたびに嘘になり、書きかけを Escape で失う。
 	 * @returns {boolean} 中にフォーカスがあれば true
 	 */
@@ -196,12 +197,13 @@ export function createCommentForm(deps) {
 	async function send() {
 		if (sending || !hasInput()) return;
 		sending = true;
-		// disabled にするとブラウザがフォーカスを body へ落とす。先に覚えて、終わったら戻す。
+		// disabled にするとブラウザがフォーカスを body へ落とす。先に控えて、終わったら戻す。
 		// 戻さないと、本文を残した失敗のあとの Escape がビュワーまで届いて書きかけごと消える
-		const restoreFocus = isFocusInside();
+		const focus = holdFocus(doc, element);
 		input.disabled = true;
 		submit.disabled = true;
 		submit.setAttribute('aria-busy', 'true');
+		deps.onSendingChange?.(true);
 		try {
 			await onSubmit(stampId === null
 				? { text: input.value.trim(), stampId: null }
@@ -218,8 +220,8 @@ export function createCommentForm(deps) {
 			input.disabled = false;
 			submit.removeAttribute('aria-busy');
 			syncSubmit();
-			// 戻すのは全て有効に戻したあと。disabled のままの要素にはフォーカスを置けない
-			if (restoreFocus) focusTarget().focus();
+			focus.restore(focusTarget());
+			deps.onSendingChange?.(false);
 		}
 	}
 
@@ -283,13 +285,14 @@ export function createCommentForm(deps) {
 		/**
 		 * Escape を食い止める。
 		 * 書きかけを Escape で消さないため、中身があるときはビュワーを閉じさせない。
+		 * 送信中は入力欄が無効でフォーカスが無いので、所在に関わらず食い止める。(失敗すると本文が残る)
 		 * @param {KeyboardEvent} event キー
 		 * @returns {boolean} 食い止めたなら true
 		 */
 		consumeKey(event) {
 			if (event.key !== KEYS.CLOSE) return false;
-			if (!isFocusInside()) return false;
-			return hasInput();
+			if (sending) return true;
+			return isFocusInside() && hasInput();
 		},
 
 		/**

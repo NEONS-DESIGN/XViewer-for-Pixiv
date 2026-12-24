@@ -200,6 +200,151 @@ test('setSettings でループと速度の表示を合わせる。コールバ�
 	controls.dispose();
 });
 
+/** 間隔がカスタムの設定 */
+const CUSTOM_SETTINGS = Object.freeze({ ...SETTINGS, slideshowInterval: 'custom' });
+
+test('秒数を打っている途中・つまみを動かしている途中に同じ秒数の設定が届いても、書き直さない', async () => {
+	const { calls, controls, part } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const field = part('.slideshow-custom-value');
+	const range = part('.slideshow-custom-range');
+	field.value = '12';
+	await field.dispatch('input', {});
+	// ほかの設定だけが変わった通知
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowLoop: true });
+	assert.equal(field.value, '12', '打ちかけの値を残す');
+	assert.equal(range.value, '12');
+	assert.equal(part('.slideshow-loop').getAttribute('aria-pressed'), 'true', 'ほかの表示は合わせる');
+	await field.dispatch('change', {});
+	assert.deepEqual(calls.interval, [{ slideshowIntervalCustom: 12 }]);
+
+	await range.dispatch('pointerdown', {});
+	range.value = '25';
+	await range.dispatch('input', {});
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 12 });
+	assert.equal(range.value, '25', 'つまみを戻さない');
+	await range.dispatch('pointerup', {});
+	await range.dispatch('change', {});
+	assert.deepEqual(calls.interval.at(-1), { slideshowIntervalCustom: 25 });
+	controls.dispose();
+});
+
+test('秒数の欄にフォーカスがある間は、届いた秒数で欄とスライダーを書き換えず、離れたら揃える', async () => {
+	const { calls, controls, part } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const field = part('.slideshow-custom-value');
+	const range = part('.slideshow-custom-range');
+	field.focus();
+	field.value = '12';
+	await field.dispatch('input', {});
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 8 });
+	assert.equal(field.value, '12');
+	assert.equal(range.value, '12');
+	assert.equal(part('.slideshow-speed-label').textContent, '8 秒', 'ボタンの表示は今の設定に合わせる');
+	// 窓が非アクティブになっただけなら、フォーカスは欄に残っている
+	await field.dispatch('blur', {});
+	assert.equal(field.value, '12');
+	// 確定しないまま離れた
+	part('.slideshow-next').focus();
+	await field.dispatch('blur', {});
+	assert.equal(field.value, '8');
+	assert.equal(range.value, '8');
+	assert.equal(range.getAttribute('aria-valuetext'), '8 秒');
+	assert.deepEqual(calls.interval, []);
+
+	// 確定したら、打った値が勝つ
+	field.focus();
+	field.value = '20';
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 9 });
+	await field.dispatch('change', {});
+	assert.deepEqual(calls.interval, [{ slideshowIntervalCustom: 20 }]);
+	assert.equal(range.value, '20');
+	controls.dispose();
+});
+
+test('つまみをつかんでいる間は、届いた秒数で書き換えず、動かさずに離したら揃える', async () => {
+	const { calls, controls, part, timer } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const field = part('.slideshow-custom-value');
+	const range = part('.slideshow-custom-range');
+	for (const [type, seconds] of [['pointerup', 8], ['pointercancel', 9], ['blur', 10]]) {
+		const before = range.value;
+		await range.dispatch('pointerdown', {});
+		controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: seconds });
+		assert.equal(range.value, before, type);
+		assert.equal(field.value, before, type);
+		await range.dispatch(type, {});
+		assert.equal(range.value, before, `${type}: 後から届く change のために、離した直後は書き換えない`);
+		timer.fire();
+		assert.equal(range.value, String(seconds), type);
+		assert.equal(field.value, String(seconds), type);
+	}
+	assert.deepEqual(calls.interval, []);
+	controls.dispose();
+});
+
+test('つまみを動かして離したら、途中で届いた秒数より動かした値を取る', async () => {
+	const { calls, controls, part, timer } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const range = part('.slideshow-custom-range');
+	await range.dispatch('pointerdown', {});
+	range.value = '25';
+	await range.dispatch('input', {});
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 8 });
+	await range.dispatch('pointerup', {});
+	await range.dispatch('change', {});
+	timer.fire();
+	assert.deepEqual(calls.interval, [{ slideshowIntervalCustom: 25 }]);
+	assert.equal(range.value, '25');
+	// 離した後に届いた分は、すぐ揃える
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 8 });
+	assert.equal(range.value, '8');
+	controls.dispose();
+});
+
+test('離した直後につかみ直したら、つかんでいる扱いのままにする', async () => {
+	const { controls, part, timer } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const range = part('.slideshow-custom-range');
+	await range.dispatch('pointerdown', {});
+	await range.dispatch('pointerup', {});
+	await range.dispatch('pointerdown', {});
+	timer.fire();
+	controls.setSettings({ ...CUSTOM_SETTINGS, slideshowIntervalCustom: 8 });
+	assert.equal(range.value, '5');
+	controls.dispose();
+});
+
+test('カスタムでなくなったら、欄にフォーカスがあっても今の設定に揃える', async () => {
+	const { controls, part } = build({ settings: CUSTOM_SETTINGS });
+	await part('.slideshow-speed').click();
+	const field = part('.slideshow-custom-value');
+	field.focus();
+	field.value = '12';
+	controls.setSettings({ ...SETTINGS, slideshowInterval: 4 });
+	assert.equal(part('.slideshow-custom').hidden, true);
+	assert.equal(field.value, '5');
+	controls.dispose();
+});
+
+test('Alt / Ctrl / Meta 付きの矢印と端のキーは、項目の上でもスライダーの上でも奪わない', async () => {
+	const { calls, stage, controls, part } = build();
+	await part('.slideshow-speed').click();
+	for (const target of [option(stage, '3'), part('.slideshow-custom-range')]) {
+		for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+			for (const name of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+				const event = { ...key(name, target), [modifier]: true };
+				assert.equal(controls.consumeKey(event), false, `${modifier} ${name}`);
+				assert.equal(event.prevented, undefined, `${modifier} ${name}`);
+			}
+		}
+	}
+	assert.deepEqual(calls.interval, []);
+	assert.equal(controls.consumeKey({ ...key('Escape', option(stage, '3')), altKey: true }), true, 'Escape は今までどおり閉じる');
+	assert.equal(part('.slideshow-speed-panel').hidden, true);
+	controls.dispose();
+});
+
 test('速度のボタンでパネルを開き、選んでいる項目へフォーカスする。矢印で選び直すとその場で知らせる', async () => {
 	const { doc, calls, stage, controls, part } = build();
 	const speed = part('.slideshow-speed');

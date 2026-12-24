@@ -15,7 +15,7 @@ import { createCommentPicker } from './comment-picker.js';
 import { createCommentsLayout } from './comments-layout.js';
 import { attachDelete, createConfirmRegistry, DELETE_BUTTON_CLASS } from './comments-delete.js';
 import { el, btn, createAlert, fallbackImage } from './dom.js';
-import { isFocused, isRendered } from './focus.js';
+import { holdFocus, isFocused, isRendered } from './focus.js';
 import { parseCommentText } from '../../pixiv/emoji.js';
 import { postComment, postStamp, deleteComment } from '../../pixiv/actions.js';
 import { PIXIV_ERROR_KINDS } from '../../pixiv/errors.js';
@@ -158,6 +158,7 @@ export function renderStamp(doc, stampId, strings) {
  * @property {{postComment?: Function, postStamp?: Function, deleteComment?: Function}} [actions] 更新系の差し替え。テストから通信させないために使う
  * @property {() => void} [onPosted] 投稿できたときに 1 回呼ぶ。コメント件数の +1 に使う
  * @property {(count: number|null) => void} [onDeleted] 削除できたときに 1 回呼ぶ。引数は数え直した件数で、引けなければ null
+ * @property {() => number} [now] 今の時刻 (ミリ秒)。削除ボタンの押下の間隔を測るのに使う。既定は performance.now()
  */
 
 /**
@@ -280,6 +281,7 @@ export function createComments(deps) {
 	 * @param {string|null} options.parentId 返信先のルートコメント ID。作品へのコメントなら null
 	 * @param {string|null} options.avatarUrl 左に出すアバター
 	 * @param {(posted: object, value: object) => void} options.onPosted 投稿できたときの置き場所
+	 * @param {(sending: boolean) => void} [options.onSendingChange] 送信の始まりと終わりに呼ぶ
 	 * @returns {object} 入力欄
 	 */
 	function buildForm(options) {
@@ -291,6 +293,7 @@ export function createComments(deps) {
 			picker,
 			strings,
 			errorMessage: postErrorMessage,
+			onSendingChange: options.onSendingChange,
 			onSubmit: async (value) => {
 				// 破棄された後に押されていれば送らない。(消えた作品へ投稿しない)
 				if (!detailRef) return;
@@ -372,6 +375,7 @@ export function createComments(deps) {
 		},
 		errorMessage: (error) => postErrorMessage(error, strings.comments.DELETE_FAILED),
 		confirmations,
+		now: deps.now,
 		onRemoved: removeItem,
 	};
 
@@ -396,10 +400,10 @@ export function createComments(deps) {
 	 * @param {import('./comments-delete.js').RemovedInfo} info 消してよい行と、押した時点の世代
 	 * @returns {Promise<void>}
 	 */
-	async function removeItem({ item, isRoot, focused, stillCurrent }) {
+	async function removeItem({ item, isRoot, focus, stillCurrent }) {
 		const illustId = workId;
 		// 受け皿は消す前に決める。消した後では隣が分からない
-		const receiver = focused ? focusAfterRemove(item) : null;
+		const receiver = focusAfterRemove(item);
 		// 行に開いたままの返信欄は forms から外す。残すと消えた入力欄が Escape を食い止め続け、
 		// その欄で開いていたピッカーも開いたままになる
 		for (const form of forms) {
@@ -416,8 +420,9 @@ export function createComments(deps) {
 		// 戻さないと見出しだけが残って、読み込みに失敗したように見える。
 		// 続き (「もっと見る」) が残っているなら空ではないので出さない
 		if (list && list.children.length === 0 && moreButton?.hidden !== false) showEmpty();
-		// 行ごと消えるとフォーカスが body へ落ち、キーボード利用者が Tab の起点を失う
-		receiver?.focus();
+		// 行ごと消えるとフォーカスが body へ落ち、キーボード利用者が Tab の起点を失う。
+		// マウスで消した人は移さない。離れた行まで一覧が飛ぶ
+		focus.moveTo(receiver);
 		// 消した行は一覧の中にあり、一覧の高さの変化は ResizeObserver が拾う
 		layout.applyFloorUnlessWatched();
 		// 受け手がいなければ数え直しも走らない。
@@ -574,8 +579,8 @@ export function createComments(deps) {
 		async function loadPage() {
 			const requestedWorkId = workId;
 			// disabled にするとフォーカスが body へ落ちる。終わったら押したボタンへ戻す
-			const focusedMore = replyMore !== null && isFocused(doc, replyMore);
-			const focusedToggle = isFocused(doc, toggle);
+			const pressed = replyMore !== null && isFocused(doc, replyMore) ? replyMore : toggle;
+			const focus = holdFocus(doc, pressed);
 			toggle.disabled = true;
 			if (replyMore) replyMore.disabled = true;
 			try {
@@ -630,9 +635,9 @@ export function createComments(deps) {
 			} finally {
 				toggle.disabled = false;
 				if (replyMore) replyMore.disabled = false;
-				// 押したボタンが消えていたら (続きが無くなった) 開閉ボタンへ戻す
-				if (focusedMore) (replyMore ?? toggle).focus();
-				else if (focusedToggle) toggle.focus();
+				// 押したボタンが消えていたら (続きが無くなった) 開閉ボタンへ移す
+				if (pressed === toggle || pressed === replyMore) focus.restore();
+				else focus.moveTo(toggle);
 			}
 		}
 
@@ -693,10 +698,13 @@ export function createComments(deps) {
 	function attachReplyForm(comment, body, meta, onReplied) {
 		/** @type {object|null} 開いている入力欄。畳んでいる間は null */
 		let form = null;
+		/** 返信を送っている最中か。畳むと失敗の表示も本文も消えるので、終わるまで開いたままにする */
+		let sending = false;
 
 		const toggle = btn(doc, 'comment-reply-toggle', strings.comments.REPLY);
 		toggle.setAttribute('aria-expanded', 'false');
 		toggle.addEventListener('click', () => {
+			if (sending) return;
 			if (form) {
 				// forms から外し忘れると、消えた入力欄が Escape を食い止め続ける
 				forms.delete(form);
@@ -714,6 +722,12 @@ export function createComments(deps) {
 				parentId: comment.id,
 				avatarUrl: readSession(doc).self?.profileImg ?? null,
 				onPosted: (posted) => { onReplied(posted); },
+				onSendingChange: (next) => {
+					sending = next;
+					// disabled にするとフォーカスが外れるので、押せないことは aria-disabled で伝える
+					if (next) toggle.setAttribute('aria-disabled', 'true');
+					else toggle.removeAttribute('aria-disabled');
+				},
 			});
 			// 返信一覧より前、コメントの直下に出す。(pixiv 本体と同じ位置)
 			// 返信の下に置くと、返信が多いコメントほど書く場所が遠くなる
@@ -909,7 +923,7 @@ export function createComments(deps) {
 		const requestedList = list;
 		const button = moreButton;
 		// disabled にするとフォーカスが body へ落ちる。終わったら押したボタンへ戻す
-		const focused = button !== null && isFocused(doc, button);
+		const focus = button === null ? null : holdFocus(doc, button);
 		if (button) button.disabled = true;
 		try {
 			const body = await fetchJson(commentRootsUrl(requestedWorkId, offset, pageSize, strings.lang), { signal: aborter.signal });
@@ -953,7 +967,7 @@ export function createComments(deps) {
 			warn('failed to load comments', requestedWorkId, error);
 		} finally {
 			// 隠れたボタン (続きが無い) にはフォーカスを置けない。その場合は諦める
-			if (focused && button && list === requestedList && !button.hidden) button.focus();
+			if (list === requestedList && button?.hidden === false) focus?.restore();
 		}
 	}
 

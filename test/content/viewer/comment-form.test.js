@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCommentForm } from '../../../src/content/viewer/comment-form.js';
-import { fakeDoc, find, flush } from '../../helpers/dom.js';
+import { fakeDoc, fakeElement, find, flush } from '../../helpers/dom.js';
 import { createStrings } from '../../../src/i18n/index.js';
 
 /** テストで使う文言のカタログ。日本語の文言は元の MESSAGES と同じ値。 */
@@ -20,6 +20,7 @@ function build(options = {}) {
 		onSubmit: options.onSubmit ?? (async (value) => { sent.push(value); }),
 		picker: options.picker,
 		avatarUrl: options.avatarUrl,
+		onSendingChange: options.onSendingChange,
 		strings: options.strings ?? STRINGS,
 	});
 	return { form, sent, element: form.element };
@@ -335,6 +336,51 @@ test('スタンプの送信に失敗したら送信ボタンへフォーカス�
 	await flush();
 	assert.equal(submit.focused, true);
 	assert.equal(form.consumeKey({ key: 'Escape' }), true);
+});
+
+test('送信を待つ間に別の場所へ移したフォーカスは奪い返さない', async () => {
+	const gate = Promise.withResolvers();
+	const { element } = build({ onSubmit: () => gate.promise });
+	const other = fakeElement('button');
+	const root = fakeElement('div');
+	root.append(element, other);
+	const input = type(element, 'あ');
+	await input.dispatch('input', {});
+	input.focus();
+	void find(element, '.comment-form-submit').click();
+	other.focus();
+	gate.resolve();
+	await flush();
+	assert.equal(other.focused, true);
+	assert.equal(input.focused, false);
+});
+
+test('送信中の Escape はビュワーへ渡さない', async () => {
+	// 送信中は入力欄が disabled でフォーカスが無い。渡すと、失敗したときに本文ごと閉じる
+	const gate = Promise.withResolvers();
+	const { form, element } = build({ onSubmit: () => gate.promise });
+	const input = type(element, 'あ');
+	await input.dispatch('input', {});
+	void find(element, '.comment-form-submit').press();
+	assert.equal(form.consumeKey({ key: 'Escape' }), true);
+	assert.equal(form.consumeKey({ key: 'ArrowDown' }), false);
+	gate.resolve();
+	await flush();
+	// 送り終えて空になったら渡す
+	assert.equal(form.consumeKey({ key: 'Escape' }), false);
+});
+
+test('送信の始まりと終わりを知らせる', async () => {
+	const changes = [];
+	const { element } = build({
+		onSubmit: async () => { throw new Error('失敗'); },
+		onSendingChange: (sending) => { changes.push(sending); },
+	});
+	const input = type(element, 'あ');
+	await input.dispatch('input', {});
+	await find(element, '.comment-form-submit').click();
+	await flush();
+	assert.deepEqual(changes, [true, false]);
 });
 
 test('フォーカスが外にあるまま送ったときは奪わない', async () => {

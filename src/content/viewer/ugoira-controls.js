@@ -8,17 +8,8 @@
  * 開いたら選んでいる項目へフォーカスし、上下キーで移動、Home / End で端へ、Escape で閉じてボタンへ戻す。
  * キーは consumeKey() で受ける。ビュワー本体が document の捕捉フェーズで上下キーを作品の移動に使っているため。
  */
-import { KEYS, UGOIRA_PLAYBACK_RATES, DEFAULT_UGOIRA_RATE } from '../../common/constants.js';
-import { activeElementIn } from './focus.js';
-import { createPopupToggle, setPlayToggleLook } from './control-parts.js';
-
-/** 速度のメニューの中で使うキー。項目の移動と端への移動。 */
-const MENU_KEYS = Object.freeze({
-	NEXT: 'ArrowDown',
-	PREV: 'ArrowUp',
-	FIRST: 'Home',
-	LAST: 'End',
-});
+import { UGOIRA_PLAYBACK_RATES, DEFAULT_UGOIRA_RATE } from '../../common/constants.js';
+import { createPopupMenu, setPlayToggleLook } from './control-parts.js';
 
 /** シークバーの塗り分けを渡す CSS 変数。(再生済み / 読み込み済み の位置を % で持つ) */
 const SEEK_VARS = Object.freeze({
@@ -185,11 +176,12 @@ export function createUgoiraControls(deps) {
 	});
 
 	// 開いたら選んでいる項目へ。そのまま上下で選び直せる
-	const rateMenu = createPopupToggle({
+	const rateMenu = createPopupMenu({
 		doc,
 		wrap: rateWrap,
 		button: rateButton,
 		popup: menu,
+		items,
 		focusOnOpen: () => items[UGOIRA_PLAYBACK_RATES.indexOf(rate)],
 	});
 
@@ -249,23 +241,6 @@ export function createUgoiraControls(deps) {
 		items.forEach((item, at) => item.setAttribute('aria-checked', String(UGOIRA_PLAYBACK_RATES[at] === next)));
 	}
 
-	/**
-	 * 速度のメニューの項目の間でフォーカスを動かす。
-	 * @param {string} key 押されたキー
-	 * @returns {boolean} 動かしたなら true
-	 */
-	function moveFocus(key) {
-		const current = items.indexOf(activeElementIn(doc, menu));
-		let target;
-		if (key === MENU_KEYS.FIRST) target = 0;
-		else if (key === MENU_KEYS.LAST) target = items.length - 1;
-		else if (key === MENU_KEYS.NEXT) target = current < 0 ? 0 : (current + 1) % items.length;
-		else if (key === MENU_KEYS.PREV) target = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
-		else return false;
-		items[target].focus();
-		return true;
-	}
-
 	setPlaying(true);
 	setFrame(0, 0);
 	setRate(rate);
@@ -276,25 +251,8 @@ export function createUgoiraControls(deps) {
 		setFrame,
 		setLoaded,
 
-		/**
-		 * キーを食い止める。ビュワー本体のキー操作 (Escape で閉じる・上下で作品を移動) より先に呼ばれ、
-		 * true を返したときは本体が反応してはいけない。メニューを開いているときだけ食い止める。
-		 * @param {KeyboardEvent} event キー
-		 * @returns {boolean} 食い止めたなら true
-		 */
-		consumeKey(event) {
-			if (!rateMenu.isOpen()) return false;
-			if (event.key === KEYS.CLOSE) {
-				event.preventDefault?.();
-				rateMenu.close(true);
-				return true;
-			}
-			if (moveFocus(event.key)) {
-				event.preventDefault?.();
-				return true;
-			}
-			return false;
-		},
+		/** 速度のメニューが使うキーを食い止める。開いているときだけ true を返しうる */
+		consumeKey: rateMenu.consumeKey,
 
 		/**
 		 * 外へ張ったリスナを外す。要素は持ち主 (ugoira.js) が外す。

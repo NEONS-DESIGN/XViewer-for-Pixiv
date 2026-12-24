@@ -435,3 +435,54 @@ test('英語表示では pixiv 本体へのリンクに /en を付ける', () =>
 	const tags = info.children.find((child) => child.className === 'tags');
 	assert.ok(tags.children[0].children[0].href.startsWith('/en/tags/'));
 });
+
+test('作品を描いたら送り位置を先頭へ戻す', () => {
+	// 描画先は作品をまたいで使い回す。前の作品で送った位置が残ると、作者とタイトルが見えない
+	const { container, sidebar } = build();
+	container.scrollTop = 900;
+	sidebar.render(DETAIL);
+	assert.equal(container.scrollTop, 0);
+	sidebar.dispose();
+});
+
+test('畳まれている間に描いた作品は、最初に引き出されたときに先頭へ戻す', () => {
+	// 描画されていない要素の送り位置は書き換えられず、出てきたときに前の位置へ戻る
+	let visible = false;
+	const observers = [];
+	const doc = fakeDoc();
+	doc.defaultView = {
+		ResizeObserver: class {
+			constructor(callback) {
+				this.callback = callback;
+				this.active = false;
+				observers.push(this);
+			}
+
+			observe() { this.active = true; }
+
+			disconnect() { this.active = false; }
+		},
+	};
+	const notify = () => { for (const one of observers) if (one.active) one.callback(); };
+	const { container, sidebar } = build({ doc });
+	container.getClientRects = () => (visible ? [{}] : []);
+	container.scrollTop = 900;
+	sidebar.render(DETAIL);
+	// 観測を始めた直後の通知では、まだ畳まれている
+	notify();
+	visible = true;
+	container.scrollTop = 900;
+	notify();
+	assert.equal(container.scrollTop, 0);
+
+	// 同じ作品のまま畳んで出し直したときは、読んでいた位置を残す
+	container.scrollTop = 300;
+	notify();
+	assert.equal(container.scrollTop, 300);
+
+	// 待っている間に破棄したら見張りも解く
+	visible = false;
+	sidebar.render(DETAIL);
+	sidebar.dispose();
+	assert.equal(observers.some((one) => one.active), false);
+});

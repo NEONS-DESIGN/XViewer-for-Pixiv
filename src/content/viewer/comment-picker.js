@@ -10,6 +10,7 @@ import { emojiUrl, stampUrl } from '../../pixiv/endpoints.js';
 import { stampIds } from '../../pixiv/stamps.js';
 import { el, btn, fallbackImage } from './dom.js';
 import { activeElementIn, hasFocusWithin } from './focus.js';
+import { hasModifier } from './navigation.js';
 import { KEYS } from '../../common/constants.js';
 
 /**
@@ -319,7 +320,8 @@ export function createCommentPicker(deps) {
 		 * Escape で閉じ、タブにフォーカスがあるときだけ左右キーでタブを移る。
 		 * **ビュワーは document の捕捉フェーズで全キーを取っている** ので、タブ側に
 		 * keydown を付けても届かない。ここで奪わないと左右キーが作品のページ送りになる。
-		 * 本文を書いている最中の左右キー (キャレットの移動) は奪わない。
+		 * 本文を書いている最中の左右キー (キャレットの移動) と、
+		 * Alt / Ctrl / Meta 付きの左右キー (ブラウザの「戻る」など) は奪わない。
 		 * @param {KeyboardEvent} event キー
 		 * @returns {boolean} 食い止めたなら true
 		 */
@@ -329,6 +331,7 @@ export function createCommentPicker(deps) {
 				close();
 				return true;
 			}
+			if (hasModifier(event)) return false;
 			const at = focusedTabIndex();
 			return at < 0 ? false : moveTab(event, at);
 		},

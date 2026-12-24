@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeComment, renderCommentText, renderStamp, createComments, parseCommentDate, commentLabel } from '../../src/content/viewer/comments.js';
 import { commentsFloorHeight, isHeadingStuck, createCommentsLayout } from '../../src/content/viewer/comments-layout.js';
-import { createConfirmRegistry } from '../../src/content/viewer/comments-delete.js';
+import { createConfirmRegistry, CONFIRM_GUARD_MS } from '../../src/content/viewer/comments-delete.js';
 import { fakeElement, fakeDoc, find, findAll, iconName, flush } from '../helpers/dom.js';
 import { clearSessionCache } from '../../src/content/session.js';
 import { PixivError, PIXIV_ERROR_KINDS } from '../../src/pixiv/errors.js';
@@ -171,7 +171,8 @@ function build(fetchJson) {
 
 /**
  * 投稿できる状態のコメント区画を組み立てる。
- * @param {object} [options] fetchJson と actions の差し替え
+ * 時計は既定で、読むたびに削除の聞き返しを確かめるのに足りるだけ進む。(ゆっくり押す人)
+ * @param {object} [options] fetchJson と actions と now の差し替え
  * @returns {{doc: object, container: object, comments: object, posted: Array, tokens: string[]}} 描画先・コメント区画・投稿の記録・渡された CSRF トークンの記録
  */
 function buildPostable(options = {}) {
@@ -179,6 +180,7 @@ function buildPostable(options = {}) {
 	const container = fakeElement('div');
 	const posted = [];
 	const tokens = [];
+	let clock = 0;
 	const comments = createComments({
 		doc,
 		container,
@@ -198,6 +200,7 @@ function buildPostable(options = {}) {
 		},
 		onPosted: options.onPosted,
 		onDeleted: options.onDeleted,
+		now: options.now ?? (() => { clock += CONFIRM_GUARD_MS; return clock; }),
 	});
 	return { doc, container, comments, posted, tokens };
 }
@@ -670,6 +673,55 @@ test('開いた直後の見出しを貼り付き扱いにしない', async () =>
 	assert.equal(find(container, '.comments-header').className.includes('is-stuck'), false);
 });
 
+test('畳まれたサイドバーの見出しは貼り付き扱いにせず、引き出されたら判定し直す', () => {
+	// 描画されていない要素の矩形は全て 0 で、上端に並んでいるように見える
+	let visible = false;
+	let top = 266;
+	let notify = null;
+	/**
+	 * 描画されている間だけ位置を持つ要素を作る。
+	 * @param {() => number} readTop 描画されているときの上端
+	 * @returns {object} 要素の代わり
+	 */
+	const measured = (readTop) => {
+		const element = fakeElement('div');
+		element.getClientRects = () => (visible ? [{}] : []);
+		element.getBoundingClientRect = () => ({ top: visible ? readTop() : 0, height: 0, bottom: 0 });
+		return element;
+	};
+	const header = measured(() => top);
+	const toTopButton = fakeElement('button');
+	toTopButton.hidden = true;
+	const layout = createCommentsLayout({
+		doc: {
+			defaultView: {
+				ResizeObserver: class {
+					constructor(callback) { notify = callback; }
+
+					observe() {}
+				},
+			},
+		},
+		container: measured(() => 0),
+		scrollTarget: measured(() => 0),
+		parts: () => ({ scroll: null, list: null, header, toTopButton }),
+	});
+	layout.watchSize(header);
+	layout.syncScrollState();
+	assert.equal(header.classList.contains('is-stuck'), false);
+	assert.equal(toTopButton.hidden, true);
+
+	visible = true;
+	notify();
+	assert.equal(header.classList.contains('is-stuck'), false);
+
+	// 大きさの通知だけでも貼り付きを見直す
+	top = 0;
+	notify();
+	assert.equal(header.classList.contains('is-stuck'), true);
+	assert.equal(toTopButton.hidden, false);
+});
+
 test('返信の失敗表示は 1 つだけで、読み直せたら消す', async () => {
 	let fail = true;
 	const { container, comments } = build(async (url) => {
@@ -814,6 +866,51 @@ test('「もっと見る」をキーボードで押したら読み込み後に�
 	await more.click();
 	await flush();
 	assert.equal(more.focused, true);
+});
+
+test('読み込みを待つ間に別の場所へ移したフォーカスは奪い返さない', async () => {
+	let gate = null;
+	const { container, comments } = build(async (url) => {
+		if (gate) await gate.promise;
+		return url.includes('replies')
+			? { comments: [REPLY], hasNext: true }
+			: { comments: [ROOT], hasNext: true };
+	});
+	await comments.load(DETAIL);
+	const input = find(container, '.comment-form-input');
+	for (const selector of ['.comment-replies', '.reply-more', '.more']) {
+		const button = findAll(container, selector).at(-1);
+		gate = Promise.withResolvers();
+		button.focus();
+		void button.click();
+		input.focus();
+		gate.resolve();
+		await flush();
+		assert.equal(button.focused, false, selector);
+		assert.equal(input.focused, true, selector);
+	}
+});
+
+test('続きが無くなって消えた「返信をもっと見る」の代わりに移すのは、キーボードで押したときだけ', async () => {
+	for (const byKeyboard of [true, false]) {
+		const { container, comments } = build(async (url) => (url.includes('replies')
+			? { comments: [{ ...REPLY, id: url }], hasNext: url.includes('page=1') }
+			: { comments: [ROOT], hasNext: false }));
+		await comments.load(DETAIL);
+		const toggle = find(container, '.comment-replies');
+		await toggle.click();
+		await flush();
+		const more = find(container, '.reply-more');
+		if (byKeyboard) {
+			more.focus({ focusVisible: true });
+			await more.click();
+		} else {
+			await more.press();
+		}
+		await flush();
+		assert.equal(find(container, '.reply-more'), null);
+		assert.equal(toggle.focused, byKeyboard);
+	}
 });
 
 test('load を呼び直すと前の作品の一覧へは追記しない', async () => {
@@ -1303,6 +1400,33 @@ test('返信欄を閉じたら書きかけごと捨てて Escape を渡す', asy
 	assert.equal(toggle.focused, true);
 });
 
+test('返信の送信中は返信欄を畳ませず、失敗したら欄に出す', async () => {
+	// 畳むと、失敗の表示も本文も画面から消える
+	const gate = Promise.withResolvers();
+	const { container, comments } = buildPostable({ actions: { postComment: () => gate.promise } });
+	await comments.load(POST_DETAIL);
+	const item = find(container, '.comment-item');
+	const toggle = find(item, '.comment-reply-toggle');
+	await toggle.click();
+	const form = replyForm(item);
+	const input = find(form, '.comment-form-input');
+	input.value = '返事';
+	await input.dispatch('input', {});
+	void find(form, '.comment-form-submit').click();
+	assert.equal(toggle.getAttribute('aria-disabled'), 'true');
+	await toggle.click();
+	assert.equal(replyForm(item), form);
+
+	gate.reject(new Error('500'));
+	await flush();
+	assert.ok(find(form, '.comment-form-error'));
+	assert.equal(input.value, '返事');
+	// 終わったら畳めるように戻す
+	assert.equal(toggle.hasAttribute('aria-disabled'), false);
+	await toggle.click();
+	assert.equal(replyForm(item), null);
+});
+
 test('投稿できたコメントにも返信の導線を付ける', async () => {
 	// 一覧から読んだ 1 件と同じ形にする。付けないと描き直すまでその 1 件にだけ返信できない
 	const { container, comments } = buildPostable();
@@ -1445,6 +1569,70 @@ test('削除は一度目で確認に変わり、二度目で実行する', async
 	assert.deepEqual(removed, [['149425016', '233573595', 'csrf-token']]);
 });
 
+/**
+ * 自分で消せるコメント 1 件を出し、時計を手で進められる一式を作る。
+ * @returns {Promise<{button: object, removed: string[], wait: (ms: number) => void}>} 削除ボタン・消した ID・時計を進める口
+ */
+async function deletableAt() {
+	let clock = 0;
+	const removed = [];
+	const { container, comments } = buildPostable({
+		fetchJson: async () => ({ comments: [{ ...ROOT, editable: true, hasReplies: false }], hasNext: false }),
+		actions: { deleteComment: async (...args) => { removed.push(args[1]); } },
+		now: () => clock,
+	});
+	await comments.load(POST_DETAIL);
+	return { button: find(container, '.comment-delete'), removed, wait: (ms) => { clock += ms; } };
+}
+
+test('聞き返した直後の押下では消さず、間を置いた押下で消す', async () => {
+	const { button, removed, wait } = await deletableAt();
+	await button.click();
+	// 連打している間は、最初の押下から時間が経っても消さない
+	for (let count = 0; count < 5; count += 1) {
+		wait(CONFIRM_GUARD_MS - 1);
+		await button.click();
+	}
+	await flush();
+	assert.deepEqual(removed, []);
+	assert.equal(button.textContent, '本当に削除？');
+	// 手を止めてから押せば必ず効く
+	wait(CONFIRM_GUARD_MS);
+	await button.click();
+	await flush();
+	assert.deepEqual(removed, [ROOT.id]);
+});
+
+test('ダブルクリックの 2 回目では、間隔が長い設定でも消さない', async () => {
+	const { button, removed, wait } = await deletableAt();
+	await button.press({ detail: 1 });
+	wait(CONFIRM_GUARD_MS + 200);
+	await button.press({ detail: 2 });
+	await flush();
+	assert.deepEqual(removed, []);
+	wait(CONFIRM_GUARD_MS + 1000);
+	await button.press({ detail: 1 });
+	await flush();
+	assert.deepEqual(removed, [ROOT.id]);
+});
+
+test('Enter を押し続けたときのキーリピートは削除ボタンを押さない', async () => {
+	const { button } = await deletableAt();
+	/**
+	 * keydown を送り、既定の動作 (押下) を止めたかを返す。
+	 * @param {object} event キー
+	 * @returns {boolean} 止めたなら true
+	 */
+	const isStopped = (event) => {
+		let stopped = false;
+		void button.dispatch('keydown', { ...event, preventDefault() { stopped = true; } });
+		return stopped;
+	};
+	assert.equal(isStopped({ key: 'Enter', repeat: false }), false);
+	assert.equal(isStopped({ key: 'Enter', repeat: true }), true);
+	assert.equal(isStopped({ key: 'Tab', repeat: true }), false);
+});
+
 test('確認中にフォーカスが外れたら元に戻す', async () => {
 	const { container, comments } = buildPostable({
 		fetchJson: async () => ({ comments: [{ ...ROOT, editable: true, hasReplies: false }], hasNext: false }),
@@ -1558,10 +1746,40 @@ test('削除に失敗したら押したボタンへフォーカスを戻す', as
 	});
 	await comments.load(POST_DETAIL);
 	const button = find(container, '.comment-delete');
-	await button.click();
-	await button.click();
+	// マウスで押したボタンにもフォーカスは当たる
+	await button.press();
+	await button.press();
 	await flush();
+	assert.equal(find(container, '.comment-error').textContent, 'コメントを削除できませんでした');
 	assert.equal(button.focused, true);
+});
+
+test('削除を待つ間に別の場所へ移したフォーカスは奪い返さない', async () => {
+	for (const fail of [false, true]) {
+		const gate = Promise.withResolvers();
+		const { container, comments } = buildPostable({
+			fetchJson: async () => ({
+				comments: [
+					{ ...ROOT, id: 'a', editable: true, hasReplies: false },
+					{ ...ROOT, id: 'b', editable: true, hasReplies: false },
+				],
+				hasNext: false,
+			}),
+			actions: { deleteComment: () => gate.promise },
+		});
+		await comments.load(POST_DETAIL);
+		const button = find(container, '.comment-delete');
+		button.focus({ focusVisible: true });
+		await button.click();
+		await button.click();
+		const input = find(container, '.comment-form-input');
+		input.focus();
+		if (fail) gate.reject(new Error('失敗'));
+		else gate.resolve();
+		await flush();
+		assert.equal(findAll(container, '.comment-item').length, fail ? 2 : 1);
+		assert.equal(input.focused, true);
+	}
 });
 
 test('Escape は削除の聞き返しだけを畳んでビュワーへ渡さない', async () => {
@@ -1852,7 +2070,7 @@ test('数え直した件数を受け取る側が投げても削除の失敗に�
 	assert.equal(find(container, '.comment-error'), null);
 });
 
-test('フォーカスのあるボタンで消したら次の行の削除ボタンへフォーカスを移す', async () => {
+test('キーボードで消したら次の行の削除ボタンへフォーカスを移す', async () => {
 	// 行ごと消えるとフォーカスが body へ落ち、Tab の起点を失う
 	const { container, comments } = buildPostable({
 		fetchJson: async () => ({
@@ -1867,7 +2085,7 @@ test('フォーカスのあるボタンで消したら次の行の削除ボタ�
 	});
 	await comments.load(POST_DETAIL);
 	const buttons = findAll(container, '.comment-delete');
-	buttons[0].focus();
+	buttons[0].focus({ focusVisible: true });
 	await buttons[0].click();
 	await buttons[0].click();
 	await flush();
@@ -1888,7 +2106,7 @@ test('消した行の後ろに削除ボタンが無ければ見出しへフォ�
 	});
 	await comments.load(POST_DETAIL);
 	const button = find(container, '.comment-delete');
-	button.focus();
+	button.focus({ focusVisible: true });
 	await button.click();
 	await button.click();
 	await flush();
@@ -1896,6 +2114,28 @@ test('消した行の後ろに削除ボタンが無ければ見出しへフォ�
 	// Tab の巡回には入れず、プログラムからだけ置けるようにする
 	assert.equal(heading.getAttribute('tabindex'), '-1');
 	assert.equal(heading.focused, true);
+});
+
+test('マウスで消したときは次の削除ボタンへフォーカスを移さない', async () => {
+	// 移すと、自分のコメントが離れているときに一覧がそこまで飛ぶ
+	const { container, comments } = buildPostable({
+		fetchJson: async () => ({
+			comments: [
+				{ ...ROOT, id: 'a', editable: true, hasReplies: false },
+				{ ...ROOT, id: 'b', editable: true, hasReplies: false },
+			],
+			hasNext: false,
+		}),
+		actions: { deleteComment: async () => {} },
+	});
+	await comments.load(POST_DETAIL);
+	const buttons = findAll(container, '.comment-delete');
+	await buttons[0].press();
+	await buttons[0].press();
+	await flush();
+	assert.equal(findAll(container, '.comment-item').length, 1);
+	assert.equal(buttons[1].focused, false);
+	assert.equal(find(container, '.comments-heading').focused, false);
 });
 
 test('フォーカスの無いボタンで消したときはフォーカスを動かさない', async () => {

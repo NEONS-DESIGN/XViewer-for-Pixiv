@@ -1,8 +1,19 @@
 /**
- * 操作の帯 (うごイラ・自動送り) が共有する部品。
- * 再生ボタンの見た目の差し替えと、ボタンで開くポップアップの開閉を持つ。
+ * 操作の帯 (うごイラ・自動送り) とシェアメニューが共有する部品。
+ * 再生ボタンの見た目の差し替え、ボタンで開くポップアップの開閉、メニューの項目のキー移動を持つ。
  */
+import { KEYS } from '../../common/constants.js';
 import { createIcon } from '../../common/icons.js';
+import { activeElementIn } from './focus.js';
+import { hasModifier } from './navigation.js';
+
+/** メニューの中で使うキー。項目の移動と端への移動。 */
+const MENU_KEYS = Object.freeze({
+	NEXT: 'ArrowDown',
+	PREV: 'ArrowUp',
+	FIRST: 'Home',
+	LAST: 'End',
+});
 
 /** 再生ボタンの表示。キーは今の再生状態、値は「押すと何になるか」。アイコンは言語に依らない。 */
 export const PLAY_TOGGLE_LOOKS = Object.freeze({
@@ -138,6 +149,68 @@ export function createPopupToggle(deps) {
 			button.removeEventListener('click', onButtonClick);
 			wrap.removeEventListener('focusout', onFocusOut);
 			setOpen(false, false);
+		},
+	};
+}
+
+/**
+ * @typedef {PopupToggleDeps & {items: HTMLElement[]}} PopupMenuDeps
+ * items はメニューの項目を上から並べた配列。キーが届くたびに読むので、作った後に足してもよい
+ */
+
+/**
+ * @typedef {PopupToggle & {consumeKey: (event: KeyboardEvent) => boolean}} PopupMenu
+ * consumeKey はメニューが使ったキーなら true を返す
+ */
+
+/**
+ * role="menu" のポップアップを作る。開閉は createPopupToggle と同じで、項目の間のキー操作を足す。
+ * 上下キーで項目を巡り (端で折り返す)、Home / End で端へ、Escape で閉じてボタンへ戻す。
+ * @param {PopupMenuDeps} deps 依存
+ * @returns {PopupMenu} 操作口
+ */
+export function createPopupMenu(deps) {
+	const { doc, wrap, items } = deps;
+	const toggle = createPopupToggle(deps);
+
+	/**
+	 * 押されたキーで移る項目を決める。項目にフォーカスが無ければ、次は先頭、前は末尾から始める。
+	 * @param {string} key 押されたキー
+	 * @returns {HTMLElement|null} 移る先の項目。移動のキーでない・項目が無いなら null
+	 */
+	function targetItem(key) {
+		const last = items.length - 1;
+		const current = items.indexOf(activeElementIn(doc, wrap));
+		if (key === MENU_KEYS.FIRST) return items[0] ?? null;
+		if (key === MENU_KEYS.LAST) return items[last] ?? null;
+		if (key === MENU_KEYS.NEXT) return items[current === last ? 0 : current + 1] ?? null;
+		if (key === MENU_KEYS.PREV) return items[current <= 0 ? last : current - 1] ?? null;
+		return null;
+	}
+
+	return {
+		...toggle,
+
+		/**
+		 * キーを食い止める。ビュワー本体のキー操作 (Escape で閉じる・上下で作品を移動) より先に呼ばれ、
+		 * true を返したときは本体が反応してはいけない。メニューを開いているときだけ食い止める。
+		 * Alt / Ctrl / Meta 付きの移動のキーは、ブラウザと OS の操作なので奪わない。
+		 * @param {KeyboardEvent} event キー
+		 * @returns {boolean} 食い止めたなら true
+		 */
+		consumeKey(event) {
+			if (!toggle.isOpen()) return false;
+			if (event.key === KEYS.CLOSE) {
+				event.preventDefault?.();
+				toggle.close(true);
+				return true;
+			}
+			if (hasModifier(event)) return false;
+			const item = targetItem(event.key);
+			if (item === null) return false;
+			event.preventDefault?.();
+			item.focus();
+			return true;
 		},
 	};
 }

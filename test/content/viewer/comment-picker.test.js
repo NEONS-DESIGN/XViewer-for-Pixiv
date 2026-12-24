@@ -240,6 +240,20 @@ test('左右キーでタブを移り、フォーカスも中身も一緒に動�
 	assert.equal(findAll(panel, '.comment-picker-item').length, 40);
 });
 
+test('Alt / Ctrl / Meta 付きの左右キーはタブの上でも奪わない', () => {
+	// Alt+← はブラウザの「戻る」。Escape は修飾キーがあっても閉じる
+	const one = build();
+	const tabs = findAll(open(one), '.comment-picker-tab');
+	tabs[0].focus();
+	for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+		for (const key of ['ArrowLeft', 'ArrowRight']) {
+			assert.equal(one.picker.consumeKey({ key, [modifier]: true }), false, `${modifier} ${key}`);
+		}
+	}
+	assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
+	assert.equal(one.picker.consumeKey({ key: 'Escape', altKey: true }), true);
+});
+
 test('端では左右キーで折り返す', () => {
 	const one = build();
 	const panel = open(one);
