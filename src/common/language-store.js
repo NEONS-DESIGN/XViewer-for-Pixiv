@@ -33,19 +33,6 @@ function withArea(deps, run, fallback) {
 }
 
 /**
- * 今見ている pixiv の表示言語から決めた UI の言語を覚える。
- * @param {string} language UI の言語コード (uiLanguage の結果。SUPPORTED_LANGUAGES のどれか)
- * @param {{area?: object}} [deps] 保存領域の差し替え
- * @returns {Promise<boolean>} 書けたら true
- */
-export async function savePageLanguage(language, deps = {}) {
-	return withArea(deps, async (area) => {
-		await area.set({ [KEY]: language });
-		return true;
-	}, false);
-}
-
-/**
  * 今見ている pixiv の表示言語から決めた UI の言語を、覚えている値と違うときだけ書く。
  * content script は pixiv のページを開くたびに呼ぶ。値は普通変わらないので、書き込みをほぼ 0 回にする。
  * 覚えている値が読めなければ書きにいく。

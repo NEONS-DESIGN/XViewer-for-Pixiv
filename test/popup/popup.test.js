@@ -198,6 +198,27 @@ test('描き直しは進行中の保存を待ってから読み直す', async ()
 	for (const load of loads.slice(1)) assert.equal(load.showSidebar, false);
 });
 
+test('描き直しは、キーを押している途中のレンジの値を先に保存してから読み直す', async () => {
+	// 保留したまま描き直すと、動かした分が消えて前の値へ戻る
+	const first = deferred();
+	const { root, stored } = await boot({
+		renderPopup,
+		save: async (key) => (key === 'enabled' ? first.promise : true),
+	});
+	const before = stored.prefetchCustom;
+	findRole(root, 'enabled').dispatch('change', { type: 'change' });
+	const range = findRole(root, 'prefetchCustom');
+	range.dispatch('keydown', { key: 'ArrowRight' });
+	range.value = String(before + 1);
+	range.dispatch('change', { type: 'change' });
+	assert.equal(stored.prefetchCustom, before, '押している間は保存しない');
+	first.resolve(false);
+	await flush();
+	assert.equal(stored.prefetchCustom, before + 1);
+	assert.notEqual(findRole(root, 'prefetchCustom'), range, '描き直している');
+	assert.equal(findRole(root, 'prefetchCustom').value, String(before + 1));
+});
+
 test('描画が例外を投げても握りつぶさず記録する', async () => {
 	// 素の unhandled rejection では接頭辞が付かず、拡張のログとして絞り込めない
 	const failure = new Error('描けない');

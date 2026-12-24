@@ -13,7 +13,7 @@ import { POPUP_THEMES, THEME_TOGGLE, SETTINGS_DEFAULTS } from '../common/constan
 import { createDescription, toggleToken } from './description.js';
 import { renderLicensePanel, renderBriefDisclaimer } from './license-panel.js';
 import { TITLE, createTabs, createResetField, createSections, createAdvancedSections } from './sections.js';
-import { attachFieldLock, isRequirementMet } from './field-lock.js';
+import { attachFieldLock, isRequirementMet, RANGE_KEYS } from './field-lock.js';
 
 /** OS の配色を尋ねるメディアクエリ。 */
 const LIGHT_QUERY = '(prefers-color-scheme: light)';
@@ -110,7 +110,10 @@ function renderHeader(doc, initial, onChange, strings) {
  * @typedef {object} RenderContext 項目を描くときに引き回すもの
  * @property {Document} doc 対象のドキュメント
  * @property {object} state 今の設定。変更のたびに更新し、子の項目の非活性の判定に使う
- * @property {(patch: object) => void} onChange 設定を変えたときの処理 (state の更新と非活性の判定を含む)
+ * @property {(patch: object) => void} onChange 設定を変えたときの処理 (show と save を続けて行う)
+ * @property {(patch: object) => void} show 変えた値を画面にだけ反映する (state の更新と非活性の判定)
+ * @property {(patch: object) => void} save 変えた値を保存へ渡す
+ * @property {Array<() => void>} flushes 保留中の値があれば保存へ渡す関数の一覧 (レンジごと)
  * @property {boolean} rich 選択肢の中に説明を入れられるか (appearance: base-select の対応)
  * @property {{setTimeout?: Function, clearTimeout?: Function}} timers タイマの差し替え (attachFieldLock へ渡す)
  * @property {Array<{requires: readonly object[], lock: {setLocked: (locked: boolean, message?: string) => void}}>} locks 親の条件を持つ項目の一覧
@@ -246,9 +249,65 @@ function renderScale(doc, field) {
 }
 
 /**
+ * レンジの保存を付ける。
+ * マウスでは離したときに 1 回だけ change が届くので、そのまま保存する。
+ * キーでは押し続けている間の繰り返しのたびに change が届くので、画面にだけ反映して保存を保留し、
+ * キーを離す・フォーカスが外れる・ほかのキーやマウスの操作に移る、のどれかで最後の値を 1 回だけ保存する。
+ * (繰り返しのたびに書くと sync 領域の書き込み回数の上限に当たる)
+ * 保留はタイマで流さない。設定画面はいつ閉じられるか分からず、閉じると予約ごと消える。
+ * @param {RenderContext} ctx 描画の文脈
+ * @param {HTMLInputElement} input レンジ
+ * @param {string} key 設定キー
+ * @param {{isLocked: () => boolean}|null} lock 非活性の状態。条件を持たない項目は null
+ * @returns {void}
+ */
+function attachRangeSave(ctx, input, key, lock) {
+	/** 値を動かすキーを押している途中か */
+	let keyHeld = false;
+	/** 保留中の値。無ければ null */
+	let pending = null;
+	/** 最後に保存へ渡した値。動かして元へ戻したときに書かないために比べる */
+	let lastSaved = ctx.state[key];
+
+	/**
+	 * キー操作の区切り。保留中の値が最後に保存した値と違えば保存する。
+	 * @returns {void}
+	 */
+	function flush() {
+		keyHeld = false;
+		const value = pending;
+		pending = null;
+		if (value === null || value === lastSaved) return;
+		lastSaved = value;
+		ctx.save({ [key]: value });
+	}
+
+	input.addEventListener('keydown', (event) => {
+		// Esc は設定画面ごと閉じ、keyup も blur も届かないことがあるので、値を動かさないキーでも区切る
+		if (RANGE_KEYS.includes(event.key)) keyHeld = true;
+		else flush();
+	});
+	input.addEventListener('keyup', flush);
+	input.addEventListener('blur', flush);
+	// keyup を取りこぼしたままでも、マウスの操作はキー操作として扱わない
+	input.addEventListener('pointerdown', flush);
+	input.addEventListener('change', () => {
+		if (lock?.isLocked()) return;
+		const value = Number(input.value);
+		if (keyHeld) {
+			pending = value;
+			ctx.show({ [key]: value });
+			return;
+		}
+		lastSaved = value;
+		ctx.onChange({ [key]: value });
+	});
+	ctx.flushes.push(flush);
+}
+
+/**
  * レンジ (スライダー) の項目を組み立てる。今の値は見出しの右に format で読んで出す。
- * 動かしている間は表示だけを追従させ、保存は離したとき (change) に 1 回だけ行う。
- * (input のたびに書くと sync 領域の書き込み回数の上限に当たる)
+ * 動かしている間は表示だけを追従させ、保存は離したときに 1 回だけ行う。(attachRangeSave)
  * warnAt 以上の値では、今の値を警告の色にし、レンジの下に warning を出す。(動かしている間も追従する)
  * @param {RenderContext} ctx 描画の文脈
  * @param {object} field 項目の定義 (kind: 'range')
@@ -333,10 +392,7 @@ function renderRange(ctx, field, requires) {
 		if (lock?.isLocked()) return;
 		showValue();
 	});
-	input.addEventListener('change', () => {
-		if (lock?.isLocked()) return;
-		ctx.onChange({ [field.key]: Number(input.value) });
-	});
+	attachRangeSave(ctx, input, field.key, lock);
 	showValue();
 	return wrapper;
 }
@@ -521,7 +577,8 @@ function renderAdvancedPanel(ctx, strings) {
  * @param {string|null} [deps.notice] 画面の先頭に出す一言 (保存の失敗など)
  * @param {string|null} [deps.initialTab] 最初に開くタブの id。描き直しで現在地を保つために渡す
  * @param {{setTimeout?: Function, clearTimeout?: Function}} [deps.timers] タイマの差し替え (非活性の項目の警告を消す計時)
- * @returns {{currentTab: () => string}} 今開いているタブの id を返す関数
+ * @returns {{currentTab: () => string, flush: () => void}} 今開いているタブの id を返す関数と、
+ *   保留中の値 (キーで動かしている途中のレンジ) をすぐに保存へ渡す関数
  */
 export function renderPopup({ doc, root, settings, strings, onChange, onReset, notice = null, initialTab = null, timers = {} }) {
 	const theme = resolveTheme(settings.popupTheme, doc.defaultView);
@@ -547,10 +604,15 @@ export function renderPopup({ doc, root, settings, strings, onChange, onReset, n
 		rich: supportsRichOptions(doc.defaultView),
 		timers,
 		locks: [],
-		onChange: (patch) => {
+		flushes: [],
+		show: (patch) => {
 			Object.assign(ctx.state, patch);
 			refreshLocks();
-			onChange(patch);
+		},
+		save: onChange,
+		onChange: (patch) => {
+			ctx.show(patch);
+			ctx.save(patch);
 		},
 	};
 	/**
@@ -575,5 +637,8 @@ export function renderPopup({ doc, root, settings, strings, onChange, onReset, n
 
 	parts.push(tabs.list, ...entries.map(({ panel }) => panel));
 	root.replaceChildren(...parts);
-	return { currentTab: tabs.currentId };
+	return {
+		currentTab: tabs.currentId,
+		flush: () => { for (const flush of ctx.flushes) flush(); },
+	};
 }

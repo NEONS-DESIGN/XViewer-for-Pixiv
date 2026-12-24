@@ -435,7 +435,7 @@ export const ICON_LIKE = /* @__PURE__ */ deepFreeze({
 	]
 });
 
-/** 名前 (createIcon に渡すキー) から図形を引く表。 */
+/** 名前 (createIcon に渡すキー) から図形を引く表。設定画面だけが使う図形 (lightMode / darkMode) は入れない。 */
 export const ICON_SHAPES = /* @__PURE__ */ Object.freeze({
 	close: ICON_CLOSE,
 	chevronLeft: ICON_CHEVRON_LEFT,
@@ -458,8 +458,6 @@ export const ICON_SHAPES = /* @__PURE__ */ Object.freeze({
 	link: ICON_LINK,
 	expandMore: ICON_EXPAND_MORE,
 	expandLess: ICON_EXPAND_LESS,
-	lightMode: ICON_LIGHT_MODE,
-	darkMode: ICON_DARK_MODE,
 	mood: ICON_MOOD,
 	sidebarOpen: ICON_SIDEBAR_OPEN,
 	sidebarClose: ICON_SIDEBAR_CLOSE,

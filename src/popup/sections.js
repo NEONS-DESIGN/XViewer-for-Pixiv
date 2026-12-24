@@ -135,6 +135,38 @@ export function rangeTicks(min, max, step) {
 }
 
 /**
+ * スイッチの項目を組み立てる。見出しと説明は設定キーと同じ名前の文言から引く。
+ * @param {string} key 設定キー
+ * @param {object} strings 文言のカタログ
+ * @param {{requires?: object, children?: readonly object[]}} [extra] 足す指定 (親の条件・子の項目)
+ * @returns {object} 項目の定義
+ */
+function toggleField(key, strings, extra = {}) {
+	const { label, description } = strings.popup.fields[key];
+	return Object.freeze({ kind: 'toggle', key, label, description, ...extra });
+}
+
+/**
+ * 選択肢から選ぶ項目を組み立てる。見出しと説明は設定キーと同じ名前の文言から引く。
+ * @param {string} key 設定キー
+ * @param {readonly {value: string, label: string, description: string}[]} options 選択肢。並びがそのまま画面の並びになる
+ * @param {object} strings 文言のカタログ
+ * @param {{requires?: object, reveal?: object}} [extra] 足す指定 (親の条件・選んだときだけ下に出す項目)
+ * @returns {object} 項目の定義
+ */
+function choiceField(key, options, strings, extra = {}) {
+	const { label, description } = strings.popup.fields[key];
+	return Object.freeze({
+		kind: 'choice',
+		key,
+		label,
+		description,
+		options: Object.freeze(options.map((option) => Object.freeze(option))),
+		...extra,
+	});
+}
+
+/**
  * 先読みの選択肢を枚数から起こす。
  * 文言を添字で手書きすると PREFETCH_CHOICES の並びや値を変えたときに黙ってずれるので、値から作る。
  * @param {number} count 前後に先読みする枚数
@@ -144,7 +176,7 @@ export function rangeTicks(min, max, step) {
 function prefetchOption(count, strings) {
 	const f = strings.popup.fields.prefetch;
 	const text = count === 0 ? f.none : f.some(count);
-	return Object.freeze({ value: String(count), ...text });
+	return { value: String(count), ...text };
 }
 
 /**
@@ -156,15 +188,10 @@ function prefetchOption(count, strings) {
 function prefetchField(strings) {
 	const f = strings.popup.fields;
 	const { min, max, step } = PREFETCH_CUSTOM_RANGE;
-	return Object.freeze({
-		kind: 'choice',
-		key: 'prefetch',
-		label: f.prefetch.label,
-		description: f.prefetch.description,
-		options: Object.freeze([
-			...PREFETCH_CHOICES.map((count) => prefetchOption(count, strings)),
-			Object.freeze({ value: PREFETCH_CUSTOM, ...f.prefetch.custom(min, max) }),
-		]),
+	return choiceField('prefetch', [
+		...PREFETCH_CHOICES.map((count) => prefetchOption(count, strings)),
+		{ value: PREFETCH_CUSTOM, ...f.prefetch.custom(min, max) },
+	], strings, {
 		reveal: Object.freeze({
 			when: PREFETCH_CUSTOM,
 			fields: Object.freeze([
@@ -186,6 +213,25 @@ function prefetchField(strings) {
 }
 
 /**
+ * 数値の段階の選択肢を値から起こす。既定の値の見出しには印を付ける。
+ * 選択肢の説明は持たない。(何の数値かは項目の説明が伝える)
+ * @param {string} key 設定キー
+ * @param {readonly number[]} values 選べる値
+ * @param {object} strings 文言のカタログ
+ * @returns {{value: string, label: string, description: string}[]} 選択肢
+ */
+function numberOptions(key, values, strings) {
+	return values.map((value) => {
+		const label = strings.popup.fields[key].option(value);
+		return {
+			value: String(value),
+			label: value === SETTINGS_DEFAULTS[key] ? strings.popup.withDefault(label) : label,
+			description: '',
+		};
+	});
+}
+
+/**
  * 自動送りの間隔の項目を組み立てる。SLIDESHOW_INTERVAL_CHOICES の秒数に「カスタム」を足し、
  * カスタムを選んだときだけ選択肢の下に秒数のレンジ (slideshowIntervalCustom) を出す。
  * @param {object} strings 文言のカタログ
@@ -195,23 +241,11 @@ function prefetchField(strings) {
 function slideshowIntervalField(strings, requires) {
 	const f = strings.popup.fields;
 	const { min, max, step } = SLIDESHOW_INTERVAL_CUSTOM_RANGE;
-	return Object.freeze({
-		kind: 'choice',
-		key: 'slideshowInterval',
-		label: f.slideshowInterval.label,
-		description: f.slideshowInterval.description,
+	return choiceField('slideshowInterval', [
+		...numberOptions('slideshowInterval', SLIDESHOW_INTERVAL_CHOICES, strings),
+		{ value: SLIDESHOW_INTERVAL_CUSTOM, ...f.slideshowInterval.custom(min, max) },
+	], strings, {
 		requires,
-		options: Object.freeze([
-			...SLIDESHOW_INTERVAL_CHOICES.map((seconds) => {
-				const label = f.slideshowInterval.option(seconds);
-				return Object.freeze({
-					value: String(seconds),
-					label: seconds === SETTINGS_DEFAULTS.slideshowInterval ? strings.popup.withDefault(label) : label,
-					description: '',
-				});
-			}),
-			Object.freeze({ value: SLIDESHOW_INTERVAL_CUSTOM, ...f.slideshowInterval.custom(min, max) }),
-		]),
 		reveal: Object.freeze({
 			when: SLIDESHOW_INTERVAL_CUSTOM,
 			fields: Object.freeze([
@@ -231,29 +265,15 @@ function slideshowIntervalField(strings, requires) {
 }
 
 /**
- * 数値の段階から選ぶ項目を組み立てる。既定の値の見出しには印を付ける。
- * 選択肢の説明は持たない。(何の数値かは項目の説明が伝える)
+ * 数値の段階から選ぶ項目を組み立てる。
  * @param {string} key 設定キー
  * @param {readonly number[]} values 選べる値
  * @param {object} strings 文言のカタログ
- * @param {Readonly<Record<number, {label: string, description: string}>>} [special] 値ごとに文言を差し替える表
  * @param {object} [requires] 親の項目の条件 (requirement の戻り値)
  * @returns {object} 項目の定義
  */
-function numberChoiceField(key, values, strings, special = {}, requires = undefined) {
-	const f = strings.popup.fields[key];
-	return Object.freeze({
-		kind: 'choice',
-		key,
-		label: f.label,
-		description: f.description,
-		requires,
-		options: Object.freeze(values.map((value) => {
-			const text = special[value] ?? { label: f.option(value), description: '' };
-			const label = value === SETTINGS_DEFAULTS[key] ? strings.popup.withDefault(text.label) : text.label;
-			return Object.freeze({ value: String(value), label, description: text.description });
-		})),
-	});
+function numberChoiceField(key, values, strings, requires) {
+	return choiceField(key, numberOptions(key, values, strings), strings, { requires });
 }
 
 /**
@@ -276,17 +296,12 @@ function numberChoiceField(key, values, strings, special = {}, requires = undefi
 function modeRangeField({ modeKey, valueKeys, defaultOption, middleOptions = [], customValue, range, scaleStep }, strings, requires) {
 	const f = strings.popup.fields;
 	const { min, max, step } = range;
-	return Object.freeze({
-		kind: 'choice',
-		key: modeKey,
-		label: f[modeKey].label,
-		description: f[modeKey].description,
+	return choiceField(modeKey, [
+		{ ...defaultOption, label: strings.popup.withDefault(defaultOption.label) },
+		...middleOptions,
+		{ value: customValue, ...f[modeKey].custom(min, max) },
+	], strings, {
 		requires,
-		options: Object.freeze([
-			Object.freeze({ ...defaultOption, label: strings.popup.withDefault(defaultOption.label) }),
-			...middleOptions.map((option) => Object.freeze({ ...option })),
-			Object.freeze({ value: customValue, ...f[modeKey].custom(min, max) }),
-		]),
 		reveal: Object.freeze({
 			when: customValue,
 			fields: Object.freeze(valueKeys.map((entry) => {
@@ -394,8 +409,8 @@ export function createAdvancedSections(strings) {
 		Object.freeze({
 			heading: h.viewer,
 			fields: Object.freeze([
-				numberChoiceField('sidebarWidth', SIDEBAR_WIDTH_CHOICES, strings, {}, needsSidebar),
-				numberChoiceField('sidebarDrawerMax', SIDEBAR_DRAWER_MAX_CHOICES, strings, {}, needsSidebar),
+				numberChoiceField('sidebarWidth', SIDEBAR_WIDTH_CHOICES, strings, needsSidebar),
+				numberChoiceField('sidebarDrawerMax', SIDEBAR_DRAWER_MAX_CHOICES, strings, needsSidebar),
 				modeRangeField({
 					modeKey: 'backdropMode',
 					valueKeys: ['backdropOpacity'],
@@ -438,7 +453,7 @@ export function createAdvancedSections(strings) {
 		Object.freeze({
 			heading: h.comments,
 			fields: Object.freeze([
-				numberChoiceField('commentPageSize', COMMENT_PAGE_SIZE_CHOICES, strings, {}, needsSidebar),
+				numberChoiceField('commentPageSize', COMMENT_PAGE_SIZE_CHOICES, strings, needsSidebar),
 			]),
 		}),
 	], strings);
@@ -465,217 +480,82 @@ export function createAdvancedSections(strings) {
  * @returns {readonly object[]} 見出しごとの項目
  */
 export function createSections(strings) {
+	const h = strings.popup.headings;
 	const f = strings.popup.fields;
+	const needsViewer = requirement('enabled', strings);
+	const needsSidebar = requirement('showSidebar', strings);
 	const needsSlideshow = requirement('slideshow', strings, { value: SLIDESHOW_MODES.OFF, label: f.slideshow.off.label });
 	return requireViewer([
 		Object.freeze({
-			heading: strings.popup.headings.viewer,
+			heading: h.viewer,
 			fields: Object.freeze([
-				Object.freeze({
-					kind: 'toggle',
-					key: 'enabled',
-					label: f.enabled.label,
-					description: f.enabled.description,
+				toggleField('enabled', strings, {
 					// ビュワーを使う画面。「ビュワーを使う」がオフのときはどれも効かないので、子として下に並べる
-					children: Object.freeze(['viewerOnUser', 'viewerOnHome', 'viewerOnSearch'].map((key) => Object.freeze({
-						kind: 'toggle',
-						key,
-						label: f[key].label,
-						description: f[key].description,
-						requires: requirement('enabled', strings),
-					}))),
+					children: Object.freeze(['viewerOnUser', 'viewerOnHome', 'viewerOnSearch']
+						.map((key) => toggleField(key, strings, { requires: needsViewer }))),
 				}),
-				Object.freeze({
-					kind: 'toggle',
-					key: 'showSidebar',
-					label: f.showSidebar.label,
-					description: f.showSidebar.description,
+				toggleField('showSidebar', strings, {
 					children: Object.freeze([
-						Object.freeze({
-							kind: 'choice',
-							key: 'sidebarScroll',
-							label: f.sidebarScroll.label,
-							description: f.sidebarScroll.description,
-							requires: requirement('showSidebar', strings),
-							options: Object.freeze([
-								Object.freeze({
-									value: SIDEBAR_SCROLL.COMMENTS,
-									label: f.sidebarScroll.comments.label,
-									description: f.sidebarScroll.comments.description,
-								}),
-								Object.freeze({
-									value: SIDEBAR_SCROLL.WHOLE,
-									label: f.sidebarScroll.whole.label,
-									description: f.sidebarScroll.whole.description,
-								}),
-							]),
-						}),
+						choiceField('sidebarScroll', [
+							{ value: SIDEBAR_SCROLL.COMMENTS, ...f.sidebarScroll.comments },
+							{ value: SIDEBAR_SCROLL.WHOLE, ...f.sidebarScroll.whole },
+						], strings, { requires: needsSidebar }),
 						// フォローボタンはサイドバーにあるので、サイドバーを出さない間は効かない
-						Object.freeze({
-							kind: 'toggle',
-							key: 'recommendOnFollow',
-							label: f.recommendOnFollow.label,
-							description: f.recommendOnFollow.description,
-							requires: requirement('showSidebar', strings),
-						}),
+						toggleField('recommendOnFollow', strings, { requires: needsSidebar }),
 					]),
 				}),
 			]),
 		}),
 		Object.freeze({
-			heading: strings.popup.headings.image,
+			heading: h.image,
 			fields: Object.freeze([
-				Object.freeze({
-					kind: 'choice',
-					key: 'imageQuality',
-					label: f.imageQuality.label,
-					description: f.imageQuality.description,
-					options: Object.freeze([
-						Object.freeze({
-							value: IMAGE_QUALITY.REGULAR,
-							label: f.imageQuality.regular.label,
-							description: f.imageQuality.regular.description,
-						}),
-						Object.freeze({
-							value: IMAGE_QUALITY.ORIGINAL,
-							label: f.imageQuality.original.label,
-							description: f.imageQuality.original.description,
-						}),
-					]),
-				}),
+				choiceField('imageQuality', [
+					{ value: IMAGE_QUALITY.REGULAR, ...f.imageQuality.regular },
+					{ value: IMAGE_QUALITY.ORIGINAL, ...f.imageQuality.original },
+				], strings),
 				prefetchField(strings),
-				Object.freeze({
-					kind: 'toggle',
-					key: 'prefetchNeighbor',
-					label: f.prefetchNeighbor.label,
-					description: f.prefetchNeighbor.description,
-				}),
-				Object.freeze({
-					kind: 'toggle',
-					key: 'clickZoom',
-					label: f.clickZoom.label,
-					description: f.clickZoom.description,
-				}),
+				toggleField('prefetchNeighbor', strings),
+				toggleField('clickZoom', strings),
 			]),
 		}),
 		Object.freeze({
-			heading: strings.popup.headings.userPage,
+			heading: h.userPage,
 			fields: Object.freeze([
-				Object.freeze({
-					kind: 'toggle',
-					key: 'hidePickup',
-					label: f.hidePickup.label,
-					description: f.hidePickup.description,
-				}),
-				Object.freeze({
-					kind: 'choice',
-					key: 'infiniteScroll',
-					label: f.infiniteScroll.label,
-					description: f.infiniteScroll.description,
-					options: Object.freeze([
-						Object.freeze({
-							value: INFINITE_SCROLL.OFF,
-							label: f.infiniteScroll.off.label,
-							description: f.infiniteScroll.off.description,
-						}),
-						Object.freeze({
-							value: INFINITE_SCROLL.ON_REACH,
-							label: f.infiniteScroll.onReach.label,
-							description: f.infiniteScroll.onReach.description,
-						}),
-						Object.freeze({
-							value: INFINITE_SCROLL.PREFETCH,
-							label: f.infiniteScroll.ahead.label,
-							description: f.infiniteScroll.ahead.description,
-						}),
-					]),
-				}),
+				toggleField('hidePickup', strings),
+				choiceField('infiniteScroll', [
+					{ value: INFINITE_SCROLL.OFF, ...f.infiniteScroll.off },
+					{ value: INFINITE_SCROLL.ON_REACH, ...f.infiniteScroll.onReach },
+					{ value: INFINITE_SCROLL.PREFETCH, ...f.infiniteScroll.ahead },
+				], strings),
 			]),
 		}),
 		Object.freeze({
-			heading: strings.popup.headings.controls,
+			heading: h.controls,
 			fields: Object.freeze([
-				Object.freeze({
-					kind: 'toggle',
-					key: 'closeOnBackdrop',
-					label: f.closeOnBackdrop.label,
-					description: f.closeOnBackdrop.description,
-				}),
-				Object.freeze({
-					kind: 'choice',
-					key: 'navZones',
-					label: f.navZones.label,
-					description: f.navZones.description,
-					options: Object.freeze([
-						Object.freeze({
-							value: NAV_ZONES.OFF,
-							label: f.navZones.off.label,
-							description: f.navZones.off.description,
-						}),
-						Object.freeze({
-							value: NAV_ZONES.HORIZONTAL,
-							label: f.navZones.horizontal.label,
-							description: f.navZones.horizontal.description,
-						}),
-						Object.freeze({
-							value: NAV_ZONES.VERTICAL,
-							label: f.navZones.vertical.label,
-							description: f.navZones.vertical.description,
-						}),
-						Object.freeze({
-							value: NAV_ZONES.BOTH,
-							label: f.navZones.both.label,
-							description: f.navZones.both.description,
-						}),
-					]),
-				}),
-				Object.freeze({
-					kind: 'choice',
-					key: 'gridTabSkip',
-					label: f.gridTabSkip.label,
-					description: f.gridTabSkip.description,
-					options: Object.freeze([
-						Object.freeze({
-							value: GRID_TAB_SKIP.BOTH,
-							label: f.gridTabSkip.both.label,
-							description: f.gridTabSkip.both.description,
-						}),
-						Object.freeze({
-							value: GRID_TAB_SKIP.TITLE,
-							label: f.gridTabSkip.title.label,
-							description: f.gridTabSkip.title.description,
-						}),
-						Object.freeze({
-							value: GRID_TAB_SKIP.NONE,
-							label: f.gridTabSkip.none.label,
-							description: f.gridTabSkip.none.description,
-						}),
-					]),
-				}),
+				toggleField('closeOnBackdrop', strings),
+				choiceField('navZones', [
+					{ value: NAV_ZONES.OFF, ...f.navZones.off },
+					{ value: NAV_ZONES.HORIZONTAL, ...f.navZones.horizontal },
+					{ value: NAV_ZONES.VERTICAL, ...f.navZones.vertical },
+					{ value: NAV_ZONES.BOTH, ...f.navZones.both },
+				], strings),
+				choiceField('gridTabSkip', [
+					{ value: GRID_TAB_SKIP.BOTH, ...f.gridTabSkip.both },
+					{ value: GRID_TAB_SKIP.TITLE, ...f.gridTabSkip.title },
+					{ value: GRID_TAB_SKIP.NONE, ...f.gridTabSkip.none },
+				], strings),
 			]),
 		}),
 		Object.freeze({
-			heading: strings.popup.headings.slideshow,
+			heading: h.slideshow,
 			fields: Object.freeze([
-				Object.freeze({
-					kind: 'choice',
-					key: 'slideshow',
-					label: f.slideshow.label,
-					description: f.slideshow.description,
-					options: Object.freeze([
-						Object.freeze({ value: SLIDESHOW_MODES.OFF, ...f.slideshow.off }),
-						Object.freeze({ value: SLIDESHOW_MODES.WORK, ...f.slideshow.work }),
-						Object.freeze({ value: SLIDESHOW_MODES.SEQUENCE, ...f.slideshow.sequence }),
-					]),
-				}),
+				choiceField('slideshow', [
+					{ value: SLIDESHOW_MODES.OFF, ...f.slideshow.off },
+					{ value: SLIDESHOW_MODES.WORK, ...f.slideshow.work },
+					{ value: SLIDESHOW_MODES.SEQUENCE, ...f.slideshow.sequence },
+				], strings),
 				slideshowIntervalField(strings, needsSlideshow),
-				Object.freeze({
-					kind: 'toggle',
-					key: 'slideshowLoop',
-					label: f.slideshowLoop.label,
-					description: f.slideshowLoop.description,
-					requires: needsSlideshow,
-				}),
+				toggleField('slideshowLoop', strings, { requires: needsSlideshow }),
 			]),
 		}),
 	], strings);

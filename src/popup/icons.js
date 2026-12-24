@@ -2,11 +2,12 @@
  * 設定画面 (popup) のアイコン。
  * popup が使う図形だけを名前つきで import し、図形の表 (ICON_SHAPES) 全体を束に入れない。
  * popup で新しいアイコンを使うときは POPUP_ICON_SHAPES へ足す。
+ * lightMode / darkMode は popup だけが使うので、図形の表には無い。
  */
 import { createIconFromShape } from '../common/icons.js';
 import { ICON_ERROR, ICON_LIGHT_MODE, ICON_DARK_MODE } from '../common/icon-shapes.js';
 
-/** popup が使う図形。キーは common/icons.js の createIcon に渡す名前と同じ。 */
+/** popup が使う図形。キーは createIcon に渡す名前。 */
 export const POPUP_ICON_SHAPES = Object.freeze({
 	error: ICON_ERROR,
 	lightMode: ICON_LIGHT_MODE,

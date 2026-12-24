@@ -224,6 +224,12 @@ async function readBrandVersion() {
 /** 名前で引く表の定数名。図形ごとの定数名と重なってはいけない。 */
 const TABLE_NAME = 'ICON_SHAPES';
 
+/**
+ * 名前で引く表に入れない図形の名前。定数だけを書き出す。
+ * 表は content script の束へ丸ごと入るので、設定画面だけが名前つきで import する図形はここへ書く。
+ */
+const TABLE_EXCLUDED_NAMES = Object.freeze(['lightMode', 'darkMode']);
+
 /** 図形ごとの定数名の頭。 */
 const SHAPE_CONSTANT_PREFIX = 'ICON_';
 
@@ -245,13 +251,17 @@ function constantName(name) {
 /**
  * 図形ごとの定数と、名前で引く表の書き出しを組む。
  * 図形を 1 つずつ別の定数にするので、使う図形だけを名前つきで import した束には残りの図形が入らない。
+ * TABLE_EXCLUDED_NAMES の図形は定数だけを書き出し、表には入れない。
  * @param {Record<string, object>} shapes 名前ごとの図形
  * @returns {string} 生成物の本体
- * @throws {Error} 定数名が重なるとき (表の名前とも、図形どうしでも)
+ * @throws {Error} 定数名が重なるとき (表の名前とも、図形どうしでも)、表に入れない図形の名前が図形に無いとき
  */
 function shapeExports(shapes) {
 	const names = Object.keys(shapes);
 	const constants = names.map(constantName);
+	for (const name of TABLE_EXCLUDED_NAMES) {
+		if (!names.includes(name)) throw new Error(`表に入れない図形 ${name} が図形の中にありません`);
+	}
 	const seen = new Set([TABLE_NAME]);
 	for (const [index, constant] of constants.entries()) {
 		if (seen.has(constant)) throw new Error(`図形 ${names[index]} の定数名 ${constant} が重なっています`);
@@ -261,10 +271,11 @@ function shapeExports(shapes) {
 		`/** ${name} の図形。 */`,
 		`export const ${constants[index]} = ${PURE_ANNOTATION} deepFreeze(${JSON.stringify(shapes[name], null, '\t')});`,
 	].join('\n'));
+	const tableNames = names.filter((name) => !TABLE_EXCLUDED_NAMES.includes(name));
 	const table = [
-		'/** 名前 (createIcon に渡すキー) から図形を引く表。 */',
+		`/** 名前 (createIcon に渡すキー) から図形を引く表。設定画面だけが使う図形 (${TABLE_EXCLUDED_NAMES.join(' / ')}) は入れない。 */`,
 		`export const ${TABLE_NAME} = ${PURE_ANNOTATION} Object.freeze({`,
-		...names.map((name, index) => `\t${name}: ${constants[index]},`),
+		...tableNames.map((name) => `\t${name}: ${constantName(name)},`),
 		'});',
 	].join('\n');
 	return `${declarations.join('\n\n')}\n\n${table}\n`;

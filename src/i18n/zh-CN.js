@@ -8,39 +8,10 @@
  * 引数を取る文言は関数にする。語順も量詞も日本語と違うので、外からテンプレートを埋める形では破綻する。
  * 用語は pixiv 本体の簡体字 UI (赞 / 收藏 / 加关注 / 评论 など) に揃える。
  */
-import { DISPLAY_TIME_ZONE } from '../common/constants.js';
+import { dateParts } from './date-parts.js';
 
-/** 日時の書式。年月日は数値、時刻は 24 時間の 2 桁。 */
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
-	timeZone: DISPLAY_TIME_ZONE,
-	year: 'numeric',
-	month: 'numeric',
-	day: 'numeric',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23',
-});
-
-/** コメントの日時の書式。一覧は詰めて見せたいので、年月日も 2 桁の数値にする。 */
-const COMMENT_DATE_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
-	timeZone: DISPLAY_TIME_ZONE,
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23',
-});
-
-/**
- * Intl の書式で日時を部品に分ける。
- * @param {Intl.DateTimeFormat} format 書式
- * @param {Date} date 日時
- * @returns {Record<string, string>} year / month / day / hour / minute などの部品
- */
-function toParts(format, date) {
-	return Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
-}
+/** 日時の書式に使うロケール。 */
+const LOCALE = 'zh-CN';
 
 export default {
 	viewer: {
@@ -78,7 +49,7 @@ export default {
 		 * @returns {string} '2026年9月23日 13:05' の形
 		 */
 		formatDateTime(date) {
-			const parts = toParts(DATE_TIME_FORMAT, date);
+			const parts = dateParts(date, LOCALE, 'numeric', 'numeric');
 			return `${parts.year}年${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`;
 		},
 	},
@@ -135,7 +106,8 @@ export default {
 		 * @returns {string} '2026-09-23 13:05' の形
 		 */
 		formatDateTime(date) {
-			const parts = toParts(COMMENT_DATE_TIME_FORMAT, date);
+			// 一覧は詰めて見せたいので、月と日も 2 桁に揃える
+			const parts = dateParts(date, LOCALE, '2-digit', '2-digit');
 			return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 		},
 		STAMP_PLACEHOLDER: '[贴图]',

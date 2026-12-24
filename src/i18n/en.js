@@ -2,18 +2,10 @@
  * 英語の文言カタログ。
  * 形は ja.js と必ず揃える。ずれは test/i18n/catalog.test.js が落とす。
  */
-import { DISPLAY_TIME_ZONE } from '../common/constants.js';
+import { dateParts } from './date-parts.js';
 
-/** 日時の書式。月名は短縮形、時刻は 24 時間の 2 桁。 */
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
-	timeZone: DISPLAY_TIME_ZONE,
-	year: 'numeric',
-	month: 'short',
-	day: 'numeric',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23',
-});
+/** 日時の書式に使うロケール。 */
+const LOCALE = 'en-US';
 
 /**
  * 日時を画面の表記にする。投稿日とコメントの日時で共用する。
@@ -21,9 +13,7 @@ const DATE_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
  * @returns {string} 'Sep 23, 2026 13:05' の形
  */
 function formatDateTime(date) {
-	const parts = Object.fromEntries(
-		DATE_TIME_FORMAT.formatToParts(date).map(({ type, value }) => [type, value]),
-	);
+	const parts = dateParts(date, LOCALE, 'short', 'numeric');
 	return `${parts.month} ${parts.day}, ${parts.year} ${parts.hour}:${parts.minute}`;
 }
 

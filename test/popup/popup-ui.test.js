@@ -645,6 +645,116 @@ test('レンジは動かす間は表示だけを変え、離したときに数�
 	assert.deepEqual(changes, [{ prefetchCustom: 8 }]);
 });
 
+/**
+ * 透過度のレンジをキーで動かせる状態で popup を組み立てる。
+ * @param {object} [settings] 上書きする設定
+ * @returns {object} build() の戻り値に、レンジと、キー 1 押し分の操作 press を足したもの
+ */
+function buildKeyRange(settings = {}) {
+	const built = build({ settings: { slideshow: 'work', slideshowControlsTransparency: 40, ...settings } });
+	const range = findRole(built.root, 'slideshowControlsTransparency');
+	/**
+	 * キーを押して値を動かす。(押しっぱなしの繰り返しも 1 回ごとにこの順で届く) keyup は送らない。
+	 * @param {number} value 動いた後の値
+	 * @param {string} [key] 押したキー
+	 * @returns {void}
+	 */
+	const press = (value, key = 'ArrowRight') => {
+		range.dispatch('keydown', { key });
+		range.value = String(value);
+		range.dispatch('input', { type: 'input' });
+		range.dispatch('change', { type: 'change' });
+	};
+	return { ...built, range, press };
+}
+
+test('レンジのキーを押し続けている間は保存せず、離したときに最後の値を 1 回だけ保存する', () => {
+	// 繰り返しのたびに保存すると、sync 領域の 1 分あたりの書き込み回数の上限に当たる
+	const { root, changes, range, press } = buildKeyRange({ slideshowControlsTransparency: 0 });
+	for (let value = 1; value <= 100; value += 1) press(value);
+	assert.deepEqual(changes, []);
+	assert.equal(findRole(root, 'slideshowControlsTransparency-value').textContent, '100%', '表示は追従する');
+	range.dispatch('keyup', { key: 'ArrowRight' });
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 100 }]);
+	range.dispatch('blur');
+	assert.equal(changes.length, 1, '保存した後の blur では保存し直さない');
+});
+
+test('レンジのキーを押している間も、ほかの項目の非活性はすぐに追従する', () => {
+	const { root, changes, press } = buildKeyRange({ slideshowControlsTransparency: 1 });
+	const blur = findRole(root, 'slideshowControlsBlur');
+	press(0, 'ArrowLeft');
+	assert.equal(blur.getAttribute('aria-disabled'), 'true');
+	press(1);
+	assert.equal(blur.getAttribute('aria-disabled'), null);
+	assert.deepEqual(changes, []);
+});
+
+test('keyup が来ないままフォーカスが外れたら、その時点の値を保存する', () => {
+	const { changes, range, press } = buildKeyRange();
+	press(41);
+	press(42);
+	range.dispatch('blur');
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 42 }]);
+	range.dispatch('keyup', { key: 'ArrowRight' });
+	assert.equal(changes.length, 1);
+});
+
+test('レンジのキー以外を押したら、キーを離す前でも保存する', () => {
+	// Esc は設定画面ごと閉じるので、keyup も blur も届かないことがある
+	const { changes, range, press } = buildKeyRange();
+	press(41);
+	range.dispatch('keydown', { key: 'Escape' });
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 41 }]);
+});
+
+test('レンジのキーを 2 つ重ねて押しても、値が変わった分だけを保存する', () => {
+	const { changes, range, press } = buildKeyRange();
+	press(41, 'ArrowRight');
+	press(51, 'PageUp');
+	range.dispatch('keyup', { key: 'ArrowRight' });
+	range.dispatch('keyup', { key: 'PageUp' });
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 51 }]);
+});
+
+test('レンジのキーで値が変わらなかった・元へ戻ったときは保存しない', () => {
+	const { changes, range, press } = buildKeyRange();
+	range.dispatch('keydown', { key: 'ArrowRight' });
+	range.dispatch('keyup', { key: 'ArrowRight' });
+	press(41);
+	press(40, 'ArrowLeft');
+	range.dispatch('keyup', { key: 'ArrowLeft' });
+	assert.deepEqual(changes, []);
+	press(41);
+	range.dispatch('keyup', { key: 'ArrowRight' });
+	press(40, 'ArrowLeft');
+	range.dispatch('keyup', { key: 'ArrowLeft' });
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 41 }, { slideshowControlsTransparency: 40 }], '比べる相手は最後に保存した値');
+});
+
+test('keyup を取りこぼしていても、マウスで動かした値は離したときに保存する', () => {
+	const { changes, range, press } = buildKeyRange();
+	press(41);
+	range.dispatch('pointerdown', {});
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 41 }]);
+	range.value = '70';
+	range.dispatch('input', { type: 'input' });
+	assert.equal(changes.length, 1);
+	range.dispatch('change', { type: 'change' });
+	assert.deepEqual(changes.at(-1), { slideshowControlsTransparency: 70 });
+	assert.equal(changes.length, 2);
+});
+
+test('flush は保留中のレンジの値を保存へ渡し、無ければ何もしない', () => {
+	const { changes, screen, press } = buildKeyRange();
+	screen.flush();
+	assert.deepEqual(changes, []);
+	press(41);
+	screen.flush();
+	screen.flush();
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 41 }]);
+});
+
 /* --- 自動送り ------------------------------------------------- */
 
 /**

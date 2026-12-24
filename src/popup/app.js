@@ -140,7 +140,7 @@ export async function main({
 	}
 
 	/**
-	 * 設定を読み直して描き直す。
+	 * 設定を読み直して描き直す。キーで動かしている途中のレンジの値は、読み直す前に保存へ渡す。
 	 * 利用者の現在地 (開いているタブ・フォーカス) は描き直しの外で持って復元する。
 	 * 描画の例外はここで受けて記録する。呼び出し側は結果を待たないので、放すと素の unhandled rejection になる
 	 * @param {{focusRole?: string|null, settings?: object}} [options] 描き直した後にフォーカスを戻す要素の data-role。
@@ -149,6 +149,7 @@ export async function main({
 	 */
 	async function refresh({ focusRole = null, settings: preloadedSettings } = {}) {
 		try {
+			screen?.flush?.();
 			await settle();
 			const settings = preloadedSettings ?? await loadSettings();
 			screen = renderPopup({

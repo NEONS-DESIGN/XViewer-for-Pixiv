@@ -6,39 +6,10 @@
  * 用語は pixiv 本体の韓国語 UI に揃える。(좋아요 / 북마크 / 열람수 / 댓글 など)
  * 引数を取る文言は関数にする。語順や助詞が日本語と違うので、外からテンプレートを埋める形では破綻する。
  */
-import { DISPLAY_TIME_ZONE } from '../common/constants.js';
+import { dateParts } from './date-parts.js';
 
-/** 日時の書式。年月日は数値、時刻は 24 時間の 2 桁。 */
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', {
-	timeZone: DISPLAY_TIME_ZONE,
-	year: 'numeric',
-	month: 'numeric',
-	day: 'numeric',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23',
-});
-
-/** コメントの日時の書式。一覧は詰めて見せたいので、年月日も 2 桁の数値にする。 */
-const COMMENT_DATE_TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', {
-	timeZone: DISPLAY_TIME_ZONE,
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23',
-});
-
-/**
- * Intl の書式で日時を部品に分ける。
- * @param {Intl.DateTimeFormat} format 書式
- * @param {Date} date 日時
- * @returns {Record<string, string>} year / month / day / hour / minute などの部品
- */
-function toParts(format, date) {
-	return Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
-}
+/** 日時の書式に使うロケール。 */
+const LOCALE = 'ko-KR';
 
 /** ログインが切れたときの案内。いいね・ブックマークとコメントの両方で出す。 */
 const SESSION_EXPIRED = '로그인이 만료되었습니다. pixiv에 다시 로그인한 후 이 페이지를 새로고침해 주세요';
@@ -79,7 +50,7 @@ export default {
 		 * @returns {string} '2026년 9월 23일 13:05' の形
 		 */
 		formatDateTime(date) {
-			const parts = toParts(DATE_TIME_FORMAT, date);
+			const parts = dateParts(date, LOCALE, 'numeric', 'numeric');
 			return `${parts.year}년 ${parts.month}월 ${parts.day}일 ${parts.hour}:${parts.minute}`;
 		},
 	},
@@ -137,7 +108,8 @@ export default {
 		 * @returns {string} '2026-09-23 13:05' の形
 		 */
 		formatDateTime(date) {
-			const parts = toParts(COMMENT_DATE_TIME_FORMAT, date);
+			// 一覧は詰めて見せたいので、月と日も 2 桁に揃える
+			const parts = dateParts(date, LOCALE, '2-digit', '2-digit');
 			return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 		},
 		STAMP_PLACEHOLDER: '[스탬프]',

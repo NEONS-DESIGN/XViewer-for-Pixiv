@@ -1,13 +1,15 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createIcon, POPUP_ICON_SHAPES } from '../../src/popup/icons.js';
-import { ICON_SHAPES } from '../../src/common/icon-shapes.js';
+import * as iconShapes from '../../src/common/icon-shapes.js';
 import { THEME_TOGGLE } from '../../src/common/constants.js';
 import { fakeDoc, iconName } from '../helpers/dom.js';
 
-test('popup の図形の表は ICON_SHAPES の同じ名前の図形を指す', () => {
+test('popup の図形の表は、icon-shapes.js の同じ名前の定数を指す', () => {
 	for (const [name, shape] of Object.entries(POPUP_ICON_SHAPES)) {
-		assert.equal(shape, ICON_SHAPES[name], name);
+		const constant = `ICON_${name.replace(/[A-Z]/g, '_$&').toUpperCase()}`;
+		assert.ok(shape, name);
+		assert.equal(shape, iconShapes[constant], name);
 	}
 });
 

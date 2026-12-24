@@ -18,7 +18,7 @@ const LOCKED_CLASS = 'is-locked';
 const WARNING_ICON = 'error';
 
 /** レンジの値を動かすキー。非活性のときは止める */
-const RANGE_KEYS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+export const RANGE_KEYS = Object.freeze(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** 選択肢を開く・選び直すキー。非活性のときは止める */
 const SELECT_KEYS = Object.freeze([...RANGE_KEYS, ' ', 'Enter']);

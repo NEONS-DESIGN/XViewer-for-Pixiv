@@ -13,6 +13,9 @@ const { ICON_SHAPES } = iconShapes;
 /** icon-shapes.js の図形ごとの定数名の頭。 */
 const SHAPE_CONSTANT_PREFIX = 'ICON_';
 
+/** 名前で引く表 (ICON_SHAPES) に入れない図形の定数名。設定画面だけが使う。 */
+const POPUP_ONLY_CONSTANTS = Object.freeze(['ICON_LIGHT_MODE', 'ICON_DARK_MODE']);
+
 /** 図形が見つからないときに createIcon が使う空の描画領域。(icons.js の EMPTY_VIEW_BOX と同じ値) */
 const EMPTY_VIEW_BOX = '0 0 24 24';
 
@@ -235,10 +238,11 @@ test('ICON_SHAPES からリボン型の bookmark は外してある', () => {
 
 test('図形ごとの定数は ICON_SHAPES の同じ名前の図形と同じものを指す', () => {
 	const constants = Object.entries(iconShapes).filter(([key]) => key.startsWith(SHAPE_CONSTANT_PREFIX) && key !== 'ICON_SHAPES');
-	assert.equal(constants.length, Object.keys(ICON_SHAPES).length);
+	// 表に入れない図形は、設定画面だけが名前つきで import するもの
+	assert.equal(constants.length, Object.keys(ICON_SHAPES).length + POPUP_ONLY_CONSTANTS.length);
 	const tableValues = new Set(Object.values(ICON_SHAPES));
 	for (const [key, shape] of constants) {
-		assert.ok(tableValues.has(shape), key);
+		assert.equal(tableValues.has(shape), !POPUP_ONLY_CONSTANTS.includes(key), key);
 		assert.ok(Object.isFrozen(shape.elements), key);
 	}
 	assert.equal(iconShapes.ICON_CHEVRON_LEFT, ICON_SHAPES.chevronLeft);
@@ -283,7 +287,27 @@ test('名前つきで import した図形だけが束に残る (ほかの図形�
 	});
 	const output = result.outputFiles[0].text;
 	assert.ok(output.includes(ICON_SHAPES.error.elements[0].attrs.d), 'error の図形が残っている');
-	for (const name of ['close', 'like', 'brandX', 'lightMode']) {
-		assert.ok(!output.includes(ICON_SHAPES[name].elements[0].attrs.d), `${name} の図形が落ちている`);
+	for (const name of ['ICON_CLOSE', 'ICON_LIKE', 'ICON_BRAND_X', 'ICON_LIGHT_MODE']) {
+		assert.ok(!output.includes(iconShapes[name].elements.at(-1).attrs.d), `${name} の図形が落ちている`);
+	}
+});
+
+test('名前で引く createIcon の束に、設定画面だけが使う図形は入らない', async () => {
+	const result = await build({
+		stdin: {
+			contents: "import { createIcon } from './icons.js';\nglobalThis.createIcon = createIcon;",
+			resolveDir: fileURLToPath(new URL('../../src/common/', import.meta.url)),
+			loader: 'js',
+		},
+		bundle: true,
+		minify: true,
+		format: 'iife',
+		write: false,
+		logLevel: 'silent',
+	});
+	const output = result.outputFiles[0].text;
+	assert.ok(output.includes(ICON_SHAPES.close.elements[0].attrs.d), 'close の図形が残っている');
+	for (const name of POPUP_ONLY_CONSTANTS) {
+		assert.ok(!output.includes(iconShapes[name].elements[0].attrs.d), `${name} の図形が落ちている`);
 	}
 });
