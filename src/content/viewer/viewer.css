@@ -97,6 +97,9 @@
 	   前後で同じ幅にして、どちらの端も同じ押し心地にする。設定 zoomZoneSize が上書きする。
 	   上書きがホストの style に入るので、.zoom ではなくここで既定を持つ */
 	--zoom-zone-width: 25%;
+	/* 自動送りの帯の地の透過度と、後ろをぼかす強さ。設定 slideshowControlsTransparency / slideshowControlsBlur が上書きする */
+	--slideshow-controls-transparency: 0%;
+	--slideshow-controls-blur: 0px;
 	/* うごイラのシークバーの軌道。読み込み済み (--seek-buffer) とまだの分 (--seek-rest) */
 	--seek-buffer: rgba(255, 255, 255, 0.4);
 	--seek-rest: rgba(255, 255, 255, 0.16);
@@ -1847,7 +1850,8 @@ a.comment-name:hover {
 	padding: 4px;
 	border: 1px solid var(--control-border);
 	border-radius: 999px;
-	background: var(--control-bg);
+	background: color-mix(in srgb, var(--control-bg), transparent var(--slideshow-controls-transparency));
+	backdrop-filter: blur(var(--slideshow-controls-blur));
 	color: var(--fg);
 	white-space: nowrap;
 	transition: opacity var(--slideshow-fade) ease;
@@ -1884,11 +1888,23 @@ a.comment-name:hover {
 	transition: transform var(--slideshow-duration) linear;
 }
 
+/* 地を透かしても、似た色の画像の上でアイコンと秒数が沈まないように縁を付ける。
+   帯の地と同じ色なので、透かしていない間は見えない */
+.slideshow-controls svg {
+	filter: drop-shadow(0 0 1px var(--control-bg)) drop-shadow(0 0 2px var(--control-bg));
+}
+
+.slideshow-speed-label {
+	text-shadow: 0 0 2px var(--control-bg), 0 0 3px var(--control-bg), 0 0 4px var(--control-bg);
+}
+
+/* 地は帯が持つ。ボタンにも敷くと、帯を透かしたときにボタンだけが塗り潰しで残る */
 .slideshow-prev,
 .slideshow-toggle,
 .slideshow-next,
 .slideshow-loop {
 	flex: 0 0 auto;
+	background: transparent;
 }
 
 /* ループが入っている。色だけに頼らず枠でも示す */

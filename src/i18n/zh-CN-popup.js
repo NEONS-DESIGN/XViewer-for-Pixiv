@@ -348,6 +348,50 @@ export default {
 				label: '循环',
 				description: '翻到最后后回到开头。仅在作品内时回到第 1 页，到末尾后进入下一作品时回到列表中的第一个作品。',
 			},
+			slideshowControlsTransparency: {
+				label: '操作栏背景透明度',
+				description: '数值越高，操作栏的背景越透明，越能看到后面的图片。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowControlsBlur: {
+				label: '操作栏背景模糊',
+				description: '模糊操作栏后面透出的图片。模糊越强，按钮越容易看清。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
+			slideshowControlsHide: {
+				label: '隐藏操作栏前的时间',
+				description: '鼠标不动超过这段时间后，会隐藏操作栏。移动鼠标后会再次出现。',
+				always: {
+					label: '始终显示',
+					description: '不隐藏操作栏。',
+				},
+				/**
+				 * 「カスタム」の選択肢。秒数は選択肢の下に出るレンジで選ぶ。
+				 * @param {number} min 選べる最小の秒数
+				 * @param {number} max 選べる最大の秒数
+				 * @returns {{label: string, description: string}} 選択肢の文言
+				 */
+				custom: (min, max) => ({ label: '自定义', description: `从 ${min}～${max} 秒中选择，以 0.5 秒为单位。设为 0 秒时，仅当光标位于操作栏的位置时才显示。` }),
+			},
+			slideshowControlsHideSeconds: {
+				label: '时间',
+				/**
+				 * 値の読み方。レンジの今の値・目盛り・既定の選択肢の見出しに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value} 秒`,
+			},
 			gridTabSkip: {
 				label: '网格中的 Tab 键导航',
 				description: '按 Tab 移到下一个作品时的跳过方式。',

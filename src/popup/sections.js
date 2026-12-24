@@ -19,6 +19,14 @@ import {
 	SLIDESHOW_INTERVAL_CUSTOM,
 	SLIDESHOW_INTERVAL_CUSTOM_RANGE,
 	SLIDESHOW_INTERVAL_SCALE_STEP,
+	SLIDESHOW_CONTROLS_HIDE,
+	SLIDESHOW_CONTROLS_HIDE_RANGE,
+	SLIDESHOW_CONTROLS_HIDE_SCALE_STEP,
+	DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS,
+	SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE,
+	SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP,
+	SLIDESHOW_CONTROLS_BLUR_RANGE,
+	SLIDESHOW_CONTROLS_BLUR_SCALE_STEP,
 	SETTING_MODES,
 	ZONE_SIZE_RANGE,
 	ZONE_SIZE_SCALE_STEP,
@@ -65,8 +73,8 @@ export function createResetField(strings) {
  * off を渡さなければ「親のスイッチがオン」、渡せば「親の選択肢が off 以外」を求める。
  * @param {string} key 親の設定キー
  * @param {object} strings 文言のカタログ
- * @param {{value: string, label: string}} [off] 親の選択肢のうち「オフ」に当たるものの値と見出し
- * @returns {{key: string, off?: string, message: string}} 条件
+ * @param {{value: string|number, label: string}} [off] 親の選択肢 (レンジなら値) のうち「オフ」に当たるものの値と見出し
+ * @returns {{key: string, off?: string|number, message: string}} 条件
  */
 function requirement(key, strings, off) {
 	const parent = strings.popup.fields[key].label;
@@ -98,7 +106,7 @@ function requireViewer(sections, strings) {
 	 * @returns {object} 条件を足した項目
 	 */
 	const withViewer = (field) => {
-		const own = field.requires ? [field.requires] : [];
+		const own = [field.requires ?? []].flat();
 		const requires = VIEWER_INDEPENDENT_KEYS.includes(field.key)
 			? own
 			: [needsViewer, ...own.filter((one) => one.key !== needsViewer.key)];
@@ -257,6 +265,7 @@ function numberChoiceField(key, values, strings, special = {}, requires = undefi
  * @param {readonly (string|{key: string, requires?: object})[]} spec.valueKeys レンジの値の設定キー。
  *   requires を添えると、そのレンジだけに効く条件 (requirement の戻り値) を親の条件に足す
  * @param {{value: string, label: string, description: string}} spec.defaultOption 既定の側の選択肢 (見出しには既定の印を付ける)
+ * @param {readonly {value: string, label: string, description: string}[]} [spec.middleOptions] 既定とカスタムの間に並べる選択肢
  * @param {string} spec.customValue カスタムを表すモードの値
  * @param {{min: number, max: number, step: number}} spec.range レンジの範囲
  * @param {number} spec.scaleStep 目盛りの間隔
@@ -264,7 +273,7 @@ function numberChoiceField(key, values, strings, special = {}, requires = undefi
  * @param {object} [requires] 親の項目の条件 (requirement の戻り値)
  * @returns {object} 項目の定義
  */
-function modeRangeField({ modeKey, valueKeys, defaultOption, customValue, range, scaleStep }, strings, requires) {
+function modeRangeField({ modeKey, valueKeys, defaultOption, middleOptions = [], customValue, range, scaleStep }, strings, requires) {
 	const f = strings.popup.fields;
 	const { min, max, step } = range;
 	return Object.freeze({
@@ -275,13 +284,14 @@ function modeRangeField({ modeKey, valueKeys, defaultOption, customValue, range,
 		requires,
 		options: Object.freeze([
 			Object.freeze({ ...defaultOption, label: strings.popup.withDefault(defaultOption.label) }),
+			...middleOptions.map((option) => Object.freeze({ ...option })),
 			Object.freeze({ value: customValue, ...f[modeKey].custom(min, max) }),
 		]),
 		reveal: Object.freeze({
 			when: customValue,
 			fields: Object.freeze(valueKeys.map((entry) => {
 				const { key, requires: own } = typeof entry === 'string' ? { key: entry } : entry;
-				const percent = (value) => f[key].option(value);
+				const read = (value) => f[key].option(value);
 				return Object.freeze({
 					kind: 'range',
 					key,
@@ -290,13 +300,72 @@ function modeRangeField({ modeKey, valueKeys, defaultOption, customValue, range,
 					min,
 					max,
 					step,
-					format: percent,
+					format: read,
 					scale: rangeTicks(min, max, scaleStep),
-					scaleFormat: percent,
+					scaleFormat: read,
 				});
 			})),
 		}),
 	});
+}
+
+/**
+ * 見出しの直下に単独で置くレンジの項目を組み立てる。
+ * @param {string} key 設定キー
+ * @param {{min: number, max: number, step: number}} range レンジの範囲
+ * @param {number} scaleStep 目盛りの間隔
+ * @param {object} strings 文言のカタログ
+ * @param {readonly object[]} requires 親の項目の条件 (requirement の戻り値) の配列
+ * @returns {object} 項目の定義
+ */
+function rangeField(key, { min, max, step }, scaleStep, strings, requires) {
+	const f = strings.popup.fields[key];
+	return Object.freeze({
+		kind: 'range',
+		key,
+		label: f.label,
+		description: f.description,
+		requires,
+		min,
+		max,
+		step,
+		format: f.option,
+		scale: rangeTicks(min, max, scaleStep),
+		scaleFormat: f.option,
+	});
+}
+
+/**
+ * 詳細設定タブの「自動送り」の項目を組み立てる。(操作バーの見た目と隠し方)
+ * ぼかしは地が透けていないと見えないので、透過度が 0 の間は非活性にする。
+ * @param {object} strings 文言のカタログ
+ * @returns {readonly object[]} 項目の定義
+ */
+function slideshowControlsFields(strings) {
+	const f = strings.popup.fields;
+	const needsSlideshow = requirement('slideshow', strings, { value: SLIDESHOW_MODES.OFF, label: f.slideshow.off.label });
+	const opaque = SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE.min;
+	const needsTransparency = requirement('slideshowControlsTransparency', strings, {
+		value: opaque,
+		label: f.slideshowControlsTransparency.option(opaque),
+	});
+	return Object.freeze([
+		rangeField('slideshowControlsTransparency', SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP, strings, [needsSlideshow]),
+		rangeField('slideshowControlsBlur', SLIDESHOW_CONTROLS_BLUR_RANGE, SLIDESHOW_CONTROLS_BLUR_SCALE_STEP, strings, [needsSlideshow, needsTransparency]),
+		modeRangeField({
+			modeKey: 'slideshowControlsHide',
+			valueKeys: ['slideshowControlsHideSeconds'],
+			defaultOption: {
+				value: SLIDESHOW_CONTROLS_HIDE.DEFAULT,
+				label: f.slideshowControlsHideSeconds.option(DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS),
+				description: '',
+			},
+			middleOptions: [{ value: SLIDESHOW_CONTROLS_HIDE.ALWAYS, ...f.slideshowControlsHide.always }],
+			customValue: SLIDESHOW_CONTROLS_HIDE.CUSTOM,
+			range: SLIDESHOW_CONTROLS_HIDE_RANGE,
+			scaleStep: SLIDESHOW_CONTROLS_HIDE_SCALE_STEP,
+		}, strings, needsSlideshow),
+	]);
 }
 
 /**
@@ -353,6 +422,10 @@ export function createAdvancedSections(strings) {
 			]),
 		}),
 		Object.freeze({
+			heading: h.slideshow,
+			fields: slideshowControlsFields(strings),
+		}),
+		Object.freeze({
 			heading: h.comments,
 			fields: Object.freeze([
 				numberChoiceField('commentPageSize', COMMENT_PAGE_SIZE_CHOICES, strings, {}, needsSidebar),
@@ -367,7 +440,7 @@ export function createAdvancedSections(strings) {
  * 構造をカタログへ移さないこと。言語ごとに同じ構造が複製され、片方だけ直したずれが起きる。
  * キーは createAdvancedSections と合わせて、popupTheme を除く SETTINGS_DEFAULTS と 1 対 1 に対応させる。
  *
- * kind が 'toggle' ならスイッチ、'choice' なら選択肢。
+ * kind が 'toggle' ならスイッチ、'choice' なら選択肢、'range' なら単独のレンジ。
  * choice は reveal ({when, fields}) を持てる。選んだ値が when のときだけ、選択肢の下に fields を順に出す。
  * fields の各項目の kind は 'range' (min / max / step と、値の読み方 format、目盛り scale (と目盛りの読み方 scaleFormat) を持つ)。
  * どの項目も children (子の項目の配列) を持てる。子は親の下に字下げして常に出す。

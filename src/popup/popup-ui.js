@@ -321,7 +321,12 @@ function renderRange(ctx, field, requires) {
 	}
 
 	head.append(label, output);
-	wrapper.append(head, input, renderScale(doc, field));
+	wrapper.append(head);
+	if (field.description) {
+		wrapper.append(createDescription(doc, field.description, descriptionId(field.key)));
+		toggleToken(input, 'aria-describedby', descriptionId(field.key), true);
+	}
+	wrapper.append(input, renderScale(doc, field));
 	if (warning) wrapper.append(warning);
 	const lock = lockIfDependent(ctx, requires, { wrapper, control: input, kind: 'range', key: field.key });
 	input.addEventListener('input', () => {
@@ -443,7 +448,12 @@ function renderChoice(ctx, field) {
  * @returns {HTMLElement} 項目
  */
 function renderField(ctx, field) {
-	return field.kind === 'toggle' ? renderToggle(ctx, field) : renderChoice(ctx, field);
+	if (field.kind === 'toggle') return renderToggle(ctx, field);
+	if (field.kind !== 'range') return renderChoice(ctx, field);
+	const range = renderRange(ctx, field, field.requires);
+	// 選択肢の下に出すレンジではないので、字下げの線を付けない
+	range.classList.add('standalone');
+	return range;
 }
 
 /**

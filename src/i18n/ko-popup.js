@@ -348,6 +348,50 @@ export default {
 				label: '반복',
 				description: '끝까지 넘기면 처음으로 돌아갑니다. 작품 안에서만이면 첫 페이지로, 끝에서 다음 작품으로면 목록의 첫 작품으로 돌아갑니다.',
 			},
+			slideshowControlsTransparency: {
+				label: '조작 바 배경의 투명도',
+				description: '높일수록 조작 바의 배경이 투명해져 뒤의 이미지가 비쳐 보입니다.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowControlsBlur: {
+				label: '조작 바 배경의 흐림',
+				description: '조작 바 뒤로 비쳐 보이는 이미지를 흐리게 합니다. 강하게 할수록 버튼을 알아보기 쉬워집니다.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
+			slideshowControlsHide: {
+				label: '조작 바를 숨기기까지의 시간',
+				description: '마우스를 움직이지 않은 채 이 시간이 지나면 조작 바를 숨깁니다. 움직이면 다시 나타납니다.',
+				always: {
+					label: '항상 표시',
+					description: '조작 바를 숨기지 않습니다.',
+				},
+				/**
+				 * 「カスタム」の選択肢。秒数は選択肢の下に出るレンジで選ぶ。
+				 * @param {number} min 選べる最小の秒数
+				 * @param {number} max 選べる最大の秒数
+				 * @returns {{label: string, description: string}} 選択肢の文言
+				 */
+				custom: (min, max) => ({ label: '사용자 지정', description: `${min}~${max}초를 0.5초 단위로 고릅니다. 0초로 하면 조작 바 위치에 커서를 올려 둔 동안에만 표시합니다.` }),
+			},
+			slideshowControlsHideSeconds: {
+				label: '시간',
+				/**
+				 * 値の読み方。レンジの今の値・目盛り・既定の選択肢の見出しに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}초`,
+			},
 			gridTabSkip: {
 				label: '그리드의 Tab 이동',
 				description: 'Tab으로 다음 작품으로 이동할 때 건너뛰는 방식입니다.',

@@ -451,14 +451,51 @@ export const SLIDESHOW_INTERVAL_SCALE_STEP = 5;
 /** カスタムの間隔の既定の秒数 */
 const DEFAULT_SLIDESHOW_INTERVAL_CUSTOM = 5;
 
-/** 自動送りの操作バーを、操作が無いまま隠すまでの待ち (ミリ秒) */
-export const SLIDESHOW_CONTROLS_IDLE_MS = 3000;
+/** 1 秒のミリ秒数。間隔 (秒) をタイマーの待ちへ直すのに使う */
+export const MS_PER_SECOND = 1000;
+
+/** 自動送りの操作バーを隠すまでの既定の秒数。カスタムにした直後の秒数も兼ねる */
+export const DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS = 3;
+
+/** 自動送りの操作バーを、操作が無いまま隠すまでの既定の待ち (ミリ秒) */
+export const SLIDESHOW_CONTROLS_IDLE_MS = DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS * MS_PER_SECOND;
+
+/** 自動送りの操作バーの隠し方。 */
+export const SLIDESHOW_CONTROLS_HIDE = Object.freeze({
+	/** 既定の秒数で隠す */
+	DEFAULT: 'default',
+	/** 隠さない */
+	ALWAYS: 'always',
+	/** 設定 slideshowControlsHideSeconds の秒数で隠す */
+	CUSTOM: 'custom',
+});
+
+/** 操作バーを隠すまでの時間をカスタムで選べる範囲 (秒)。0 は、カーソルが操作バーの位置にある間だけ出す */
+export const SLIDESHOW_CONTROLS_HIDE_RANGE = Object.freeze({ min: 0, max: 10, step: 0.5 });
+
+/** 操作バーを隠すまでの時間のレンジの下に添える目盛りの間隔 (秒)。 */
+export const SLIDESHOW_CONTROLS_HIDE_SCALE_STEP = 2;
+
+/** 操作バーの地の透過度の範囲 (%)。0 は透けない、100 は地を描かない */
+export const SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE = Object.freeze({ min: 0, max: 100, step: 5 });
+
+/** 操作バーの地の透過度のレンジの下に添える目盛りの間隔 (%)。 */
+export const SLIDESHOW_CONTROLS_TRANSPARENCY_SCALE_STEP = 20;
+
+/** 操作バーの地の透過度の既定値 (%)。CSS の --slideshow-controls-transparency の既定と同じ値 */
+const DEFAULT_SLIDESHOW_CONTROLS_TRANSPARENCY = 0;
+
+/** 操作バーの後ろをぼかす強さの範囲 (px)。0 はぼかさない */
+export const SLIDESHOW_CONTROLS_BLUR_RANGE = Object.freeze({ min: 0, max: 20, step: 1 });
+
+/** 操作バーの後ろをぼかす強さのレンジの下に添える目盛りの間隔 (px)。 */
+export const SLIDESHOW_CONTROLS_BLUR_SCALE_STEP = 5;
+
+/** 操作バーの後ろをぼかす強さの既定値 (px)。CSS の --slideshow-controls-blur の既定と同じ値 */
+const DEFAULT_SLIDESHOW_CONTROLS_BLUR = 0;
 
 /** 自動送りの操作バーで変えた設定を、最後の操作から保存するまでの待ち (ミリ秒)。設定キーごとにまとめる */
 export const SLIDESHOW_SAVE_DELAY_MS = 1000;
-
-/** 1 秒のミリ秒数。間隔 (秒) をタイマーの待ちへ直すのに使う */
-export const MS_PER_SECOND = 1000;
 
 /**
  * 数値の設定を「既定のまま」か「カスタム (レンジで選ぶ)」かで持つ設定の値。
@@ -542,6 +579,8 @@ export const VIEWER_CSS_SETTINGS = Object.freeze({
 		unit: '%',
 		mode: Object.freeze({ key: 'zoomZoneMode', custom: SETTING_MODES.CUSTOM }),
 	}),
+	slideshowControlsTransparency: Object.freeze({ property: '--slideshow-controls-transparency', unit: '%' }),
+	slideshowControlsBlur: Object.freeze({ property: '--slideshow-controls-blur', unit: 'px' }),
 });
 
 /**
@@ -612,6 +651,10 @@ export const SETTINGS_DEFAULTS = Object.freeze({
 	slideshowInterval: DEFAULT_SLIDESHOW_INTERVAL,
 	slideshowIntervalCustom: DEFAULT_SLIDESHOW_INTERVAL_CUSTOM,
 	slideshowLoop: false,
+	slideshowControlsTransparency: DEFAULT_SLIDESHOW_CONTROLS_TRANSPARENCY,
+	slideshowControlsBlur: DEFAULT_SLIDESHOW_CONTROLS_BLUR,
+	slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.DEFAULT,
+	slideshowControlsHideSeconds: DEFAULT_SLIDESHOW_CONTROLS_HIDE_SECONDS,
 	navZoneMode: SETTING_MODES.DEFAULT,
 	navZoneSize: DEFAULT_NAV_ZONE_SIZE,
 	navZoneSizeVertical: DEFAULT_NAV_ZONE_SIZE,

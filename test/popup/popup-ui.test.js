@@ -503,15 +503,15 @@ test('タブを往復しても設定タブの状態は失われない', () => {
 
 /* --- 詳細設定タブ ----------------------------------------------------- */
 
-test('詳細設定タブの見出しは ビュワー / 操作 / コメント の順に並ぶ', () => {
+test('詳細設定タブの見出しは ビュワー / 操作 / 自動送り / コメント の順に並ぶ', () => {
 	const { root } = build({ initialTab: 'advanced' });
 	const headings = collect(findRole(root, 'panel-advanced'), 'h2');
-	assert.deepEqual(headings.map((heading) => heading.textContent), ['ビュワー', '操作', 'コメント']);
+	assert.deepEqual(headings.map((heading) => heading.textContent), ['ビュワー', '操作', '自動送り', 'コメント']);
 });
 
 test('数値の段階の選択肢は既定の値にだけ印が付く', () => {
 	const fields = createAdvancedSections(createPopupStrings('ja')).flatMap((section) => section.fields);
-	for (const field of fields.filter((one) => !one.reveal)) {
+	for (const field of fields.filter((one) => one.kind === 'choice' && !one.reveal)) {
 		const marked = field.options.filter((option) => option.label.endsWith('(既定)'));
 		assert.equal(marked.length, 1, `${field.key} の既定の印が 1 つではない`);
 		assert.equal(marked[0].value, String(SETTINGS_DEFAULTS[field.key]), field.key);
@@ -703,6 +703,59 @@ test('自動送りのカスタムの間隔のレンジを動かすと、小数�
 	range.dispatch('input');
 	range.dispatch('change');
 	assert.deepEqual(changes, [{ slideshowIntervalCustom: 12.5 }]);
+});
+
+test('操作バーの透過度とぼかしは詳細設定タブにレンジで並び、説明が読み上げに結び付く', () => {
+	const { root, changes } = build({ settings: { slideshow: 'work', slideshowControlsTransparency: 40 } });
+	const transparency = findRole(root, 'slideshowControlsTransparency');
+	assert.equal(transparency.type, 'range');
+	assert.deepEqual([transparency.min, transparency.max, transparency.value], ['0', '100', '40']);
+	assert.ok(transparency.getAttribute('aria-describedby').includes('slideshowControlsTransparency'));
+	assert.equal(findRole(root, 'slideshowControlsTransparency-value').textContent, '40%');
+	transparency.value = '55';
+	transparency.dispatch('change');
+	const blur = findRole(root, 'slideshowControlsBlur');
+	blur.value = '6';
+	blur.dispatch('input');
+	assert.equal(findRole(root, 'slideshowControlsBlur-value').textContent, '6px');
+	blur.dispatch('change');
+	assert.deepEqual(changes, [{ slideshowControlsTransparency: 55 }, { slideshowControlsBlur: 6 }]);
+});
+
+test('ぼかしは透過度が 0% の間は非活性で、透過度を上げると使える', () => {
+	const { root } = build({ settings: { slideshow: 'work' } });
+	const blur = findRole(root, 'slideshowControlsBlur');
+	assert.equal(blur.getAttribute('aria-disabled'), 'true');
+	blur.dispatch('pointerdown', { preventDefault() {} });
+	assert.equal(findRole(root, 'slideshowControlsBlur-lock').textContent, '「操作バーの背景の透過度」で「0%」以外を選んでください。');
+	const transparency = findRole(root, 'slideshowControlsTransparency');
+	transparency.value = '5';
+	transparency.dispatch('change');
+	assert.equal(blur.getAttribute('aria-disabled'), null);
+});
+
+test('操作バーを隠すまでの時間は既定 / 常に表示 / カスタムで、カスタムのときだけ 0〜10 秒のレンジを出す', () => {
+	const { root, changes } = build({ settings: { slideshow: 'work' } });
+	const select = findRole(root, 'slideshowControlsHide');
+	const range = findRole(root, 'slideshowControlsHideSeconds');
+	const field = findRole(root, 'slideshowControlsHideSeconds-field');
+	assert.equal(select.value, 'default');
+	assert.equal(field.hidden, true);
+	select.value = 'always';
+	select.dispatch('change');
+	assert.equal(field.hidden, true);
+	select.value = 'custom';
+	select.dispatch('change');
+	assert.equal(field.hidden, false);
+	assert.deepEqual([range.min, range.max, range.step, range.value], ['0', '10', '0.5', '3']);
+	assert.deepEqual(changes, [{ slideshowControlsHide: 'always' }, { slideshowControlsHide: 'custom' }]);
+});
+
+test('操作バーの設定は、自動送りが使わないのままだと非活性になる', () => {
+	const { root } = build();
+	for (const key of ['slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowControlsHide']) {
+		assert.equal(findRole(root, key).getAttribute('aria-disabled'), 'true', key);
+	}
 });
 
 test('詳細設定タブの文言は全言語にある', () => {
@@ -960,6 +1013,7 @@ test('「ビュワーを使う」がオフなら、ビュワーを開かない�
 		'viewerOnUser', 'viewerOnHome', 'viewerOnSearch', 'showSidebar', 'sidebarScroll', 'recommendOnFollow',
 		'imageQuality', 'prefetch', 'prefetchCustom', 'prefetchNeighbor', 'clickZoom', 'closeOnBackdrop', 'navZones',
 		'sidebarWidth', 'sidebarDrawerMax', 'backdropMode', 'navZoneMode', 'zoomZoneMode', 'commentPageSize',
+		'slideshowControlsTransparency', 'slideshowControlsBlur', 'slideshowControlsHide',
 	];
 	for (const key of locked) assert.equal(findRole(root, key).getAttribute('aria-disabled'), 'true', key);
 	for (const key of ['enabled', 'gridTabSkip', 'hidePickup', 'infiniteScroll']) {

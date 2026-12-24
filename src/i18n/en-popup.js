@@ -348,6 +348,50 @@ export default {
 				label: 'Loop',
 				description: 'Returns to the start after the last one. Within a work, goes back to page 1; with next work, back to the first work in the list.',
 			},
+			slideshowControlsTransparency: {
+				label: 'Control bar transparency',
+				description: 'The higher the value, the more the image behind shows through the control bar’s background.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowControlsBlur: {
+				label: 'Control bar background blur',
+				description: 'Blurs the image showing through the control bar. Stronger blur makes the buttons easier to make out.',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
+			slideshowControlsHide: {
+				label: 'Time until the control bar hides',
+				description: 'Hides the control bar when the mouse has not moved for this long. It comes back when you move the mouse.',
+				always: {
+					label: 'Always show',
+					description: 'Never hides the control bar.',
+				},
+				/**
+				 * 「カスタム」の選択肢。秒数は選択肢の下に出るレンジで選ぶ。
+				 * @param {number} min 選べる最小の秒数
+				 * @param {number} max 選べる最大の秒数
+				 * @returns {{label: string, description: string}} 選択肢の文言
+				 */
+				custom: (min, max) => ({ label: 'Custom', description: `Choose from ${min} to ${max} seconds in 0.5-second steps. At 0 seconds, the bar appears only while the cursor is over its position.` }),
+			},
+			slideshowControlsHideSeconds: {
+				label: 'Time',
+				/**
+				 * 値の読み方。レンジの今の値・目盛り・既定の選択肢の見出しに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value} s`,
+			},
 			gridTabSkip: {
 				label: 'Tab movement in the grid',
 				description: 'What Tab skips when moving to the next artwork.',

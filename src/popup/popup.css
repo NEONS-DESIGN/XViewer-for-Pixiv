@@ -166,6 +166,14 @@ h1 {
 	padding-top: 8px;
 }
 
+/* 見出しの直下に単独で並ぶレンジ (操作バーの透過度など)。親の選択肢を持たないので、線と字下げを外す */
+.field.range.standalone {
+	margin-top: 0;
+	padding-top: 0;
+	padding-left: 0;
+	border-left: 0;
+}
+
 /* 子の項目の箱。(「ビュワーを使う」の下の 3 つなど) 選択肢の下に出すレンジと同じく、左に線を引いて字下げする */
 .field-children {
 	display: flex;

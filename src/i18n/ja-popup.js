@@ -348,6 +348,50 @@ export default {
 				label: 'ループ',
 				description: '最後まで送ったら先頭へ戻ります。作品の中だけなら 1 ページ目へ、端で次の作品へなら並びの最初の作品へ戻ります。',
 			},
+			slideshowControlsTransparency: {
+				label: '操作バーの背景の透過度',
+				description: '上げるほど操作バーの背景が透けて、後ろの画像が見えるようになります。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}%`,
+			},
+			slideshowControlsBlur: {
+				label: '操作バーの背景のぼかし',
+				description: '操作バーの後ろに透けて見える画像をぼかします。強くするほどボタンが見分けやすくなります。',
+				/**
+				 * 値の読み方。レンジの今の値・目盛りに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value}px`,
+			},
+			slideshowControlsHide: {
+				label: '操作バーを隠すまでの時間',
+				description: 'マウスを動かさないままこの時間が経つと、操作バーを隠します。動かすとまた出ます。',
+				always: {
+					label: '常に表示',
+					description: '操作バーを隠しません。',
+				},
+				/**
+				 * 「カスタム」の選択肢。秒数は選択肢の下に出るレンジで選ぶ。
+				 * @param {number} min 選べる最小の秒数
+				 * @param {number} max 選べる最大の秒数
+				 * @returns {{label: string, description: string}} 選択肢の文言
+				 */
+				custom: (min, max) => ({ label: 'カスタム', description: `${min}〜${max} 秒を 0.5 秒刻みで選びます。0 秒では、操作バーの位置にカーソルを合わせている間だけ出します。` }),
+			},
+			slideshowControlsHideSeconds: {
+				label: '時間',
+				/**
+				 * 値の読み方。レンジの今の値・目盛り・既定の選択肢の見出しに使う。
+				 * @param {number} value 値
+				 * @returns {string} 読み
+				 */
+				option: (value) => `${value} 秒`,
+			},
 			gridTabSkip: {
 				label: 'グリッドの Tab 移動',
 				description: 'Tab で次の作品へ移るときの飛ばし方です。',

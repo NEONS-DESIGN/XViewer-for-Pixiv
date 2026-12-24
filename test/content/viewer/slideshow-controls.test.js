@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSlideshowControls } from '../../../src/content/viewer/slideshow-controls.js';
-import { SLIDESHOW_CONTROLS_IDLE_MS, SLIDESHOW_INTERVAL_CUSTOM_RANGE } from '../../../src/common/constants.js';
+import { SLIDESHOW_CONTROLS_HIDE, SLIDESHOW_CONTROLS_IDLE_MS, SLIDESHOW_INTERVAL_CUSTOM_RANGE } from '../../../src/common/constants.js';
 import { createStrings } from '../../../src/i18n/index.js';
 import { fakeDoc, find, findAll, iconName } from '../../helpers/dom.js';
 
@@ -549,6 +549,62 @@ test('パネルが開いている間は隠さない。閉じたら数え直す',
 	assert.equal(timer.pending().length, 1);
 	timer.fire();
 	assert.equal(controls.element.hasAttribute('data-idle'), true);
+	controls.dispose();
+});
+
+/**
+ * 隠すまでの時間をカスタムにした設定を作る。
+ * @param {number} seconds 秒数
+ * @returns {object} 設定
+ */
+const hideAfter = (seconds) => ({ ...SETTINGS, slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.CUSTOM, slideshowControlsHideSeconds: seconds });
+
+test('常に表示なら、隠すまでの計時をせず出したままにする', async () => {
+	const { overlay, timer, controls } = build({ settings: { ...SETTINGS, slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.ALWAYS } });
+	assert.deepEqual(timer.pending(), []);
+	await overlay.dispatch('pointermove', {});
+	await controls.element.dispatch('pointerleave', {});
+	assert.deepEqual(timer.pending(), []);
+	assert.equal(controls.element.hasAttribute('data-idle'), false);
+	controls.dispose();
+});
+
+test('カスタムなら、選んだ秒数で隠す', () => {
+	const { timer, controls } = build({ settings: hideAfter(1.5) });
+	assert.deepEqual(timer.pending().map((one) => one.ms), [1500]);
+	timer.fire();
+	assert.equal(controls.element.hasAttribute('data-idle'), true);
+	controls.dispose();
+});
+
+test('0 秒なら、帯の位置にカーソルがある間だけ出す', async () => {
+	const { overlay, timer, controls } = build({ settings: hideAfter(0) });
+	controls.element.getBoundingClientRect = () => ({ left: 100, right: 300, top: 900, bottom: 950 });
+	timer.fire();
+	assert.equal(controls.element.hasAttribute('data-idle'), true);
+	await overlay.dispatch('pointermove', { clientX: 50, clientY: 50 });
+	assert.equal(controls.element.hasAttribute('data-idle'), true, '帯の外で動かしても出さない');
+	assert.deepEqual(timer.pending(), []);
+	await overlay.dispatch('pointermove', { clientX: 200, clientY: 920 });
+	timer.fire();
+	assert.equal(controls.element.hasAttribute('data-idle'), false, '帯の上にいる間は待っても隠さない');
+	await overlay.dispatch('pointermove', { clientX: 200, clientY: 800 });
+	timer.fire();
+	assert.equal(controls.element.hasAttribute('data-idle'), true, '離れたら隠す');
+	controls.dispose();
+});
+
+test('操作バーの設定が変わったら帯を出して数え直す。ほかの設定では出さない', () => {
+	const { timer, controls } = build();
+	timer.fire();
+	controls.setSettings({ ...SETTINGS, slideshowLoop: true });
+	assert.equal(controls.element.hasAttribute('data-idle'), true);
+	controls.setSettings({ ...SETTINGS, slideshowControlsTransparency: 40 });
+	assert.equal(controls.element.hasAttribute('data-idle'), false, '変えた見た目をすぐ見せる');
+	controls.setSettings(hideAfter(7));
+	assert.deepEqual(timer.pending().map((one) => one.ms), [7000]);
+	controls.setSettings({ ...SETTINGS, slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.ALWAYS });
+	assert.deepEqual(timer.pending(), [], '常に表示へ変えたら残っている計時も止める');
 	controls.dispose();
 });
 

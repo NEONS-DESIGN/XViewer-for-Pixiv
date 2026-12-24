@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSettings, loadSettings, saveSetting, resetSettings, watchSettings, prefetchCount, navZoneSizesOf, slideshowIntervalSeconds } from '../../src/common/storage.js';
+import { normalizeSettings, loadSettings, saveSetting, resetSettings, watchSettings, prefetchCount, navZoneSizesOf, slideshowIntervalSeconds, slideshowControlsIdleMs } from '../../src/common/storage.js';
 import { LOG_PREFIX } from '../../src/common/log.js';
 import { fakeArea } from '../helpers/storage.js';
 import { flush } from '../helpers/dom.js';
@@ -23,6 +23,8 @@ import {
 	BACKDROP_MODES,
 	BACKDROP_OPACITY_RANGE,
 	COMMENT_PAGE_SIZE_CHOICES,
+	SLIDESHOW_CONTROLS_HIDE,
+	SLIDESHOW_CONTROLS_IDLE_MS,
 } from '../../src/common/constants.js';
 
 test('normalizeSettings は空の入力を既定へ倒す', () => {
@@ -186,6 +188,10 @@ test('normalizeSettings は正しい値をそのまま通す', () => {
 		slideshowInterval: 'custom',
 		slideshowIntervalCustom: 12.5,
 		slideshowLoop: true,
+		slideshowControlsTransparency: 45,
+		slideshowControlsBlur: 8,
+		slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.CUSTOM,
+		slideshowControlsHideSeconds: 0,
 		clickZoom: true,
 		zoomZoneMode: SETTING_MODES.CUSTOM,
 		zoomZoneSize: 5,
@@ -201,6 +207,29 @@ test('normalizeSettings は自動送りの動きを選択肢へ丸める', () =>
 	assert.equal(normalizeSettings({}).slideshow, 'off');
 	assert.equal(normalizeSettings({ slideshow: 'bogus' }).slideshow, 'off');
 	assert.equal(normalizeSettings({ slideshow: 'work' }).slideshow, 'work');
+});
+
+test('normalizeSettings は操作バーの見た目と隠し方を範囲と選択肢へ丸める', () => {
+	const defaults = normalizeSettings({});
+	assert.equal(defaults.slideshowControlsTransparency, 0, '既定は透けない');
+	assert.equal(defaults.slideshowControlsBlur, 0);
+	assert.equal(defaults.slideshowControlsHide, SLIDESHOW_CONTROLS_HIDE.DEFAULT);
+	assert.equal(defaults.slideshowControlsHideSeconds, 3);
+	const far = normalizeSettings({ slideshowControlsTransparency: 130, slideshowControlsBlur: -4, slideshowControlsHide: 'never', slideshowControlsHideSeconds: 99 });
+	assert.equal(far.slideshowControlsTransparency, 100);
+	assert.equal(far.slideshowControlsBlur, 0);
+	assert.equal(far.slideshowControlsHide, SLIDESHOW_CONTROLS_HIDE.DEFAULT);
+	assert.equal(far.slideshowControlsHideSeconds, 10);
+	assert.equal(normalizeSettings({ slideshowControlsHideSeconds: 1.3 }).slideshowControlsHideSeconds, 1.5);
+	assert.equal(normalizeSettings({ slideshowControlsBlur: '8' }).slideshowControlsBlur, 0, '数でなければ既定');
+});
+
+test('slideshowControlsIdleMs は隠すまでのミリ秒を返す。常に表示なら null、カスタムの 0 秒は 0', () => {
+	assert.equal(slideshowControlsIdleMs({}), SLIDESHOW_CONTROLS_IDLE_MS);
+	assert.equal(slideshowControlsIdleMs({ slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.DEFAULT, slideshowControlsHideSeconds: 9 }), SLIDESHOW_CONTROLS_IDLE_MS);
+	assert.equal(slideshowControlsIdleMs({ slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.ALWAYS, slideshowControlsHideSeconds: 9 }), null);
+	assert.equal(slideshowControlsIdleMs({ slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.CUSTOM, slideshowControlsHideSeconds: 1.5 }), 1500);
+	assert.equal(slideshowControlsIdleMs({ slideshowControlsHide: SLIDESHOW_CONTROLS_HIDE.CUSTOM, slideshowControlsHideSeconds: 0 }), 0);
 });
 
 test('normalizeSettings は自動送りの間隔を選択肢かカスタムへ丸める', () => {

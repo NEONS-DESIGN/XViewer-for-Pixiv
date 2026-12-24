@@ -67,6 +67,16 @@ test('幕の濃さはテーマごとに --backdrop-alpha だけを差し替え�
 	assert.ok(!/--backdrop:/.test(light), 'ライトが --backdrop を書き直している');
 });
 
+test('自動送りの帯の地は設定の透過度とぼかしに従い、中の丸ボタンは地を持たない', () => {
+	const bar = block(viewer, '.slideshow-controls');
+	assert.ok(bar.includes('color-mix(in srgb, var(--control-bg), transparent var(--slideshow-controls-transparency))'));
+	assert.ok(bar.includes('backdrop-filter: blur(var(--slideshow-controls-blur))'));
+	// 地を透かしたときだけ効く縁。帯の地と同じ色でないと、不透明なときにも見えてしまう
+	assert.ok(block(viewer, '.slideshow-controls svg').includes('drop-shadow(0 0 1px var(--control-bg))'));
+	// ボタンが不透明な地を持つと、帯を透かしてもボタンだけが塗り潰しで残る
+	assert.ok(viewer.includes('.slideshow-loop {\n\tflex: 0 0 auto;\n\tbackground: transparent;'));
+});
+
 test('端に着いて送れない領域は、押すと閉じる余白と違うカーソルにする', () => {
 	// 既定のカーソルのままだと、押しても何も起きない端と、押すと閉じる余白の見分けが付かない
 	assert.equal(variable(block(viewer, ':host'), '--cursor-blocked'), 'not-allowed');

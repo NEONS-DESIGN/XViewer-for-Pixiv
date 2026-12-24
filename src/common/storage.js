@@ -18,6 +18,12 @@ import {
 	SLIDESHOW_INTERVAL_CHOICES,
 	SLIDESHOW_INTERVAL_CUSTOM,
 	SLIDESHOW_INTERVAL_CUSTOM_RANGE,
+	SLIDESHOW_CONTROLS_HIDE,
+	SLIDESHOW_CONTROLS_HIDE_RANGE,
+	SLIDESHOW_CONTROLS_IDLE_MS,
+	SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE,
+	SLIDESHOW_CONTROLS_BLUR_RANGE,
+	MS_PER_SECOND,
 	SETTING_MODES,
 	ZONE_SIZE_RANGE,
 	DEFAULT_NAV_ZONE_SIZE,
@@ -151,6 +157,10 @@ export function normalizeSettings(raw) {
 		slideshowInterval: oneOf(source.slideshowInterval, [...SLIDESHOW_INTERVAL_CHOICES, SLIDESHOW_INTERVAL_CUSTOM], d.slideshowInterval),
 		slideshowIntervalCustom: snapToRange(source.slideshowIntervalCustom, SLIDESHOW_INTERVAL_CUSTOM_RANGE, d.slideshowIntervalCustom),
 		slideshowLoop: asBoolean(source.slideshowLoop, d.slideshowLoop),
+		slideshowControlsTransparency: snapToRange(source.slideshowControlsTransparency, SLIDESHOW_CONTROLS_TRANSPARENCY_RANGE, d.slideshowControlsTransparency),
+		slideshowControlsBlur: snapToRange(source.slideshowControlsBlur, SLIDESHOW_CONTROLS_BLUR_RANGE, d.slideshowControlsBlur),
+		slideshowControlsHide: oneOf(source.slideshowControlsHide, Object.values(SLIDESHOW_CONTROLS_HIDE), d.slideshowControlsHide),
+		slideshowControlsHideSeconds: snapToRange(source.slideshowControlsHideSeconds, SLIDESHOW_CONTROLS_HIDE_RANGE, d.slideshowControlsHideSeconds),
 		navZoneMode: readMode(source.navZoneMode, Object.values(SETTING_MODES), SETTING_MODES.CUSTOM,
 			[source.navZoneSize, source.navZoneSizeVertical].some((size) => typeof size === 'number' && size !== DEFAULT_NAV_ZONE_SIZE),
 			d.navZoneMode),
@@ -184,6 +194,17 @@ export function prefetchCount(settings) {
  */
 export function slideshowIntervalSeconds(settings) {
 	return settings.slideshowInterval === SLIDESHOW_INTERVAL_CUSTOM ? settings.slideshowIntervalCustom : settings.slideshowInterval;
+}
+
+/**
+ * 自動送りの操作バーを、操作が無いまま隠すまでの待ちを返す。
+ * @param {{slideshowControlsHide?: string, slideshowControlsHideSeconds?: number}} settings 正規化済みの設定
+ * @returns {number|null} 待ち (ミリ秒)。隠さないなら null
+ */
+export function slideshowControlsIdleMs(settings) {
+	if (settings.slideshowControlsHide === SLIDESHOW_CONTROLS_HIDE.ALWAYS) return null;
+	if (settings.slideshowControlsHide !== SLIDESHOW_CONTROLS_HIDE.CUSTOM) return SLIDESHOW_CONTROLS_IDLE_MS;
+	return settings.slideshowControlsHideSeconds * MS_PER_SECOND;
 }
 
 /**

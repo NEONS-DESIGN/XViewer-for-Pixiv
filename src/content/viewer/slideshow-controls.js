@@ -11,12 +11,11 @@
 import { createIcon } from '../../common/icons.js';
 import {
 	KEYS,
-	SLIDESHOW_CONTROLS_IDLE_MS,
 	SLIDESHOW_INTERVAL_CHOICES,
 	SLIDESHOW_INTERVAL_CUSTOM,
 	SLIDESHOW_INTERVAL_CUSTOM_RANGE,
 } from '../../common/constants.js';
-import { slideshowIntervalSeconds, snapToRange } from '../../common/storage.js';
+import { slideshowControlsIdleMs, slideshowIntervalSeconds, snapToRange } from '../../common/storage.js';
 import { activeElementIn, hasFocusWithin } from './focus.js';
 import { PLAY_TOGGLE_LOOKS, createPopupToggle, setButtonLook, setPlayToggleLook } from './control-parts.js';
 
@@ -33,6 +32,14 @@ const RADIO_KEYS = Object.freeze({
 
 /** スライダーの上で食い止めるキー。(通すと作品が移る。つまみを上下で動かす操作は諦める) */
 const RANGE_BLOCKED_KEYS = Object.freeze([KEYS.PREV_WORK, KEYS.NEXT_WORK]);
+
+/** 変わったら帯を出し直す設定。(帯の見た目と隠し方) 隠れたままだと、変えた結果が見えない */
+const APPEARANCE_SETTING_KEYS = Object.freeze([
+	'slideshowControlsTransparency',
+	'slideshowControlsBlur',
+	'slideshowControlsHide',
+	'slideshowControlsHideSeconds',
+]);
 
 /** 動きを減らす設定の問い合わせ */
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -61,7 +68,7 @@ const WIDEST_SECONDS = SLIDESHOW_INTERVAL_CUSTOM_RANGE.max - SLIDESHOW_INTERVAL_
  * @property {HTMLElement} container 帯を差し込む先 (ステージ)
  * @property {HTMLElement} activityTarget ポインタの動きを見る要素 (overlay)。動いたら帯を出す
  * @property {object} strings 文言のカタログ (src/i18n)
- * @property {{slideshowInterval: number|string, slideshowIntervalCustom: number, slideshowLoop: boolean}} settings 正規化済みの設定
+ * @property {{slideshowInterval: number|string, slideshowIntervalCustom: number, slideshowLoop: boolean, slideshowControlsTransparency?: number, slideshowControlsBlur?: number, slideshowControlsHide?: string, slideshowControlsHideSeconds?: number}} settings 正規化済みの設定
  * @property {() => void} onToggle 再生ボタンが押された
  * @property {(direction: 1|-1) => void} onStep 前へ (-1)・次へ (1) が押された
  * @property {(loop: boolean) => void} onLoopChange ループが切り替えられた
@@ -75,7 +82,7 @@ const WIDEST_SECONDS = SLIDESHOW_INTERVAL_CUSTOM_RANGE.max - SLIDESHOW_INTERVAL_
 /**
  * @typedef {object} SlideshowControls
  * @property {HTMLElement} element 帯の要素
- * @property {(settings: SlideshowControlsDeps['settings']) => void} setSettings ループと送る間隔の表示を設定に合わせる
+ * @property {(settings: SlideshowControlsDeps['settings']) => void} setSettings ループと送る間隔の表示、隠すまでの時間を設定に合わせる
  * @property {(state: import('./slideshow.js').SlideshowState) => void} setState 再生状態と進捗の線を合わせる
  * @property {() => void} wake 帯を出し、隠すまでの計時をやり直す
  * @property {(event: KeyboardEvent) => boolean} consumeKey パネルが使ったキーなら true
@@ -98,6 +105,10 @@ export function createSlideshowControls(deps) {
 	let customSeconds = deps.settings.slideshowIntervalCustom;
 	/** ループするか */
 	let loop = deps.settings.slideshowLoop === true;
+	/** 最後に受け取った設定。帯の見た目と隠し方が変わったかを比べる */
+	let applied = deps.settings;
+	/** 操作が無いまま隠すまでの待ち (ミリ秒)。隠さないなら null、0 ならカーソルが帯の位置にある間だけ出す */
+	let idleMs = slideshowControlsIdleMs(deps.settings);
 	/** カーソルが帯の上にあるか */
 	let hovering = false;
 	/** 隠すまでのタイマー。張っていなければ null */
@@ -376,13 +387,14 @@ export function createSlideshowControls(deps) {
 	}
 
 	/**
-	 * 隠すまでの計時をやり直す。
+	 * 隠すまでの計時をやり直す。隠さない設定なら計時を止めるだけにする。
 	 * @returns {void}
 	 */
 	function scheduleIdle() {
 		if (disposed) return;
 		cancelIdle();
-		idleTimer = deps.setTimeout(onIdle, SLIDESHOW_CONTROLS_IDLE_MS);
+		if (idleMs === null) return;
+		idleTimer = deps.setTimeout(onIdle, idleMs);
 	}
 
 	/**
@@ -429,8 +441,37 @@ export function createSlideshowControls(deps) {
 		scheduleIdle();
 	}
 
-	listen(deps.activityTarget, 'pointermove', wake);
-	listen(deps.activityTarget, 'pointerdown', wake);
+	/**
+	 * ポインタが帯の位置にあるか。隠れている帯は pointerenter を受け取れないので、座標で見る。
+	 * @param {PointerEvent} event ポインタの操作
+	 * @returns {boolean} 帯の位置にあれば true
+	 */
+	function isOverControls(event) {
+		const rect = element.getBoundingClientRect();
+		return event.clientX >= rect.left && event.clientX <= rect.right
+			&& event.clientY >= rect.top && event.clientY <= rect.bottom;
+	}
+
+	/**
+	 * ビュワーの上でポインタが動いた・押されたときに帯を出す。
+	 * 待ちが 0 なら出した直後に隠れて押せないので、帯の位置にある間だけ出す。
+	 * @param {PointerEvent} event ポインタの操作
+	 * @returns {void}
+	 */
+	function onPointerActivity(event) {
+		if (idleMs !== 0) {
+			wake();
+			return;
+		}
+		const over = isOverControls(event);
+		if (!over && !hovering) return;
+		hovering = over;
+		if (over) wake();
+		else scheduleIdle();
+	}
+
+	listen(deps.activityTarget, 'pointermove', onPointerActivity);
+	listen(deps.activityTarget, 'pointerdown', onPointerActivity);
 	listen(element, 'pointerenter', () => {
 		hovering = true;
 		showControls();
@@ -504,7 +545,8 @@ export function createSlideshowControls(deps) {
 		element,
 
 		/**
-		 * ループと送る間隔の表示を設定に合わせる。コールバックは呼ばない。
+		 * ループと送る間隔の表示、隠すまでの時間を設定に合わせる。コールバックは呼ばない。
+		 * 帯の見た目か隠し方が変わったときは、帯を出して計時をやり直す。
 		 * @param {SlideshowControlsDeps['settings']} settings 正規化済みの設定
 		 * @returns {void}
 		 */
@@ -513,6 +555,11 @@ export function createSlideshowControls(deps) {
 			interval = settings.slideshowInterval;
 			customSeconds = settings.slideshowIntervalCustom;
 			renderInterval();
+			const changed = APPEARANCE_SETTING_KEYS.some((key) => applied[key] !== settings[key]);
+			applied = settings;
+			if (!changed) return;
+			idleMs = slideshowControlsIdleMs(settings);
+			wake();
 		},
 
 		/**

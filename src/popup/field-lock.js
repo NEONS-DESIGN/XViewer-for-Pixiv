@@ -26,7 +26,7 @@ const SELECT_KEYS = Object.freeze([...RANGE_KEYS, ' ', 'Enter']);
 /**
  * 親の項目の条件を満たしているか。
  * off を持たない条件は「親がオン (true)」、off を持つ条件は「親の値が off 以外」を求める。
- * @param {{key: string, off?: string}|undefined} requires 親の条件。無ければ常に満たす
+ * @param {{key: string, off?: string|number}|undefined} requires 親の条件。無ければ常に満たす
  * @param {object} settings 今の設定
  * @returns {boolean} 満たしていれば true
  */
